@@ -1,0 +1,6 @@
+{
+  "name": "App Foundation",
+  "description": "A minimal modular React, Vite, and TypeScript starter scaffold ready for staged application development.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
