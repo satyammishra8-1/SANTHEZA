@@ -1,33 +1,114 @@
+import {ArrowUpRight} from 'lucide-react';
+import {Link} from 'react-router-dom';
 import {Container} from '@/src/components/ui/Container';
-import {siteConfig} from '@/src/config/site';
+import {BRAND_INFO} from '@/src/config/constants';
+import {useMarketplace} from '@/src/context/MarketplaceContext';
 
 export function Footer() {
+  const {categories, openListItemModal} = useMarketplace();
   const year = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-stone-200 bg-white">
-      <Container className="flex flex-col gap-4 py-8 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-500">
-          <span className="font-display font-medium text-stone-800">
-            {siteConfig.name}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{year}</span>
-          <span aria-hidden="true">·</span>
-          <span>Initial project scaffold</span>
+    <footer className="bg-[#07110d] text-[#d4e0d9]">
+      <Container className="py-16 sm:py-20">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <Link
+              to="/"
+              className="font-display-sans text-4xl font-bold tracking-[-0.035em] text-white sm:text-5xl"
+            >
+              {BRAND_INFO.name}
+              <span className="text-[#a3e635]">.</span>
+            </Link>
+            <p className="mt-5 max-w-md text-sm leading-relaxed text-[#9cb0a5] sm:text-[15px]">
+              A private student marketplace built for{' '}
+              {BRAND_INFO.collegeName}, {BRAND_INFO.city}. Santheza holds no money
+              and charges zero commission—every trade stays directly between peers.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-3.5">
+              <Link
+                to="/explore"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#a3e635] px-5 text-sm font-semibold text-[#07110d] transition-colors hover:bg-[#bef264]"
+              >
+                <span>Browse Marketplace</span>
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                onClick={openListItemModal}
+                className="inline-flex min-h-[42px] items-center rounded-lg border border-white/15 bg-white/[0.05] px-5 text-sm font-medium text-white transition-colors hover:bg-white/[0.1] cursor-pointer"
+              >
+                List an Item
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-8 lg:col-span-6 lg:pl-12">
+            <div>
+              <h3 className="text-xs font-semibold text-[#8ba095]">Navigate</h3>
+              <ul className="mt-4 space-y-3 text-sm text-[#d4e0d9]">
+                <li>
+                  <Link to="/" className="transition-colors hover:text-[#a3e635]">
+                    Home
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/explore" className="transition-colors hover:text-[#a3e635]">
+                    Explore listings
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/explore?sort=newest&recent=true"
+                    className="transition-colors hover:text-[#a3e635]"
+                  >
+                    Recently added
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/wishlist" className="transition-colors hover:text-[#a3e635]">
+                    Saved wishlist
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/#how-it-works"
+                    className="transition-colors hover:text-[#a3e635]"
+                  >
+                    How it works
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold text-[#8ba095]">Categories</h3>
+              <ul className="mt-4 space-y-3 text-sm text-[#d4e0d9]">
+                {categories.map((cat) => (
+                  <li key={cat.id}>
+                    <Link
+                      to={`/category/${cat.slug}`}
+                      className="transition-colors hover:text-[#a3e635]"
+                    >
+                      {cat.shortName}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </div>
 
-        <nav aria-label="Footer navigation" className="flex items-center gap-6 text-sm text-stone-600">
-          {siteConfig.navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="whitespace-nowrap shrink-0 transition-colors duration-150 hover:text-stone-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
+        <div className="mt-14 flex flex-col gap-3 border-t border-white/10 pt-7 text-xs text-[#8ba095] sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              © <span className="tabular-nums">{year}</span> {BRAND_INFO.name}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{BRAND_INFO.campusLocation}</span>
+          </div>
+          <span>Frontend preview using fictional campus data</span>
+        </div>
       </Container>
     </footer>
   );
