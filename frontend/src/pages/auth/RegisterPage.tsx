@@ -29,7 +29,7 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const from = (location.state as {from?: string} | null)?.from ?? '/dashboard';
+  const from = (location.state as {from?: string} | null)?.from ?? '/explore';
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -64,7 +64,17 @@ export function RegisterPage() {
 
     refreshAll();
     showToast(`Welcome to Santheza, ${res.user.name.split(' ')[0]}!`);
-    navigate(from.startsWith('/admin') ? '/dashboard' : from, {replace: true});
+    if (
+      from &&
+      !from.startsWith('/admin') &&
+      from !== '/' &&
+      from !== '/login' &&
+      from !== '/register'
+    ) {
+      navigate(from, {replace: true});
+      return;
+    }
+    navigate('/explore', {replace: true});
   };
 
   return (

@@ -25,18 +25,24 @@ export function AdminReportsPage() {
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'pending' | 'reviewed' | 'dismissed'
   >('all');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    apiRequest<{reports: AdminReport[]}>('/api/admin/reports')
-      .then((res) => setReports(res.reports))
+    const qs = new URLSearchParams({page: String(page), limit: '25'});
+    if (statusFilter !== 'all') qs.set('status', statusFilter);
+    apiRequest<{reports: AdminReport[]; pagination: {totalPages: number}}>(
+      `/api/admin/reports?${qs.toString()}`
+    )
+      .then((res) => {
+        setReports(res.reports);
+        setTotalPages(res.pagination.totalPages);
+      })
       .catch(() => setReports([]));
-  }, [catalogVersion]);
+  }, [catalogVersion, statusFilter, page]);
 
-  const filtered =
-    statusFilter === 'all'
-      ? reports
-      : reports.filter((r) => r.status === statusFilter);
+  const filtered = reports;
 
   const handleResolve = async (
     reportId: string,
@@ -195,6 +201,30 @@ export function AdminReportsPage() {
           ))
         )}
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+            className="rounded-full border border-[#0b1812]/15 bg-white px-4 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+          >
+            Previous
+          </button>
+          <span className="font-mono text-xs text-[#4c5e54]">
+            Page {page} of {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded-full border border-[#0b1812]/15 bg-white px-4 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }

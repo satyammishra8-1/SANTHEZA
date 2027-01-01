@@ -2,8 +2,11 @@ import type {Request, Response} from 'express';
 import {z} from 'zod';
 import {Announcement} from '../models/Announcement.js';
 import {Category} from '../models/Category.js';
+import {Conversation} from '../models/Conversation.js';
 import {Listing} from '../models/Listing.js';
+import {Message} from '../models/Message.js';
 import {ModerationLog} from '../models/ModerationLog.js';
+import {Offer} from '../models/Offer.js';
 import {Report} from '../models/Report.js';
 import {BuyerRequest} from '../models/Request.js';
 import {Transaction} from '../models/Transaction.js';
@@ -19,6 +22,12 @@ const reportSchema = z.object({
   reason: z.string().trim().min(2).max(120),
   details: z.string().trim().min(3).max(1000),
 });
+
+function parsePagination(req: Request, defaultLimit = 20) {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || defaultLimit));
+  return {page, limit, skip: (page - 1) * limit};
+}
 
 export async function getActiveAnnouncements(
   _req: Request,
@@ -68,28 +77,44 @@ export async function getAdminOverview(
 ): Promise<void> {
   const [
     totalUsers,
+    activeUsers,
     suspendedUsers,
     totalListings,
     activeListings,
     reservedListings,
     soldListings,
     removedListings,
-    pendingReports,
-    openRequests,
+    reportedListingIds,
+    totalConversations,
+    totalMessages,
+    totalOffers,
+    acceptedOffers,
+    totalTransactions,
     completedTransactions,
+    pendingReports,
+    resolvedReports,
+    openRequests,
     categories,
     logs,
   ] = await Promise.all([
     User.countDocuments({role: 'student'}),
+    User.countDocuments({role: 'student', accountStatus: 'active'}),
     User.countDocuments({role: 'student', accountStatus: 'suspended'}),
     Listing.countDocuments(),
     Listing.countDocuments({status: 'active'}),
     Listing.countDocuments({status: 'reserved'}),
     Listing.countDocuments({status: 'sold'}),
     Listing.countDocuments({status: 'removed'}),
-    Report.countDocuments({status: 'pending'}),
-    BuyerRequest.countDocuments({status: 'open'}),
+    Report.distinct('targetId', {targetType: 'listing'}),
+    Conversation.countDocuments(),
+    Message.countDocuments(),
+    Offer.countDocuments(),
+    Offer.countDocuments({status: 'accepted'}),
+    Transaction.countDocuments(),
     Transaction.countDocuments({status: 'completed'}),
+    Report.countDocuments({status: 'pending'}),
+    Report.countDocuments({status: {$in: ['reviewed', 'dismissed']}}),
+    BuyerRequest.countDocuments({status: 'open'}),
     Category.find().sort({sortOrder: 1}),
     ModerationLog.find().sort({createdAt: -1}).limit(8),
   ]);
@@ -119,15 +144,23 @@ export async function getAdminOverview(
   res.status(200).json({
     stats: {
       totalUsers,
+      activeUsers,
       suspendedUsers,
       totalListings,
       activeListings,
       reservedListings,
       soldListings,
       removedListings,
-      pendingReports,
-      openRequests,
+      reportedListings: reportedListingIds.length,
+      totalConversations,
+      totalMessages,
+      totalOffers,
+      acceptedOffers,
+      totalTransactions,
       completedTransactions,
+      pendingReports,
+      resolvedReports,
+      openRequests,
       categoryData,
     },
     logs: logs.map((l) => ({
@@ -143,12 +176,56 @@ export async function getAdminOverview(
 }
 
 export async function getAdminStudents(
-  _req: Request,
+  req: Request,
   res: Response
 ): Promise<void> {
-  const users = await User.find({role: 'student'}).sort({createdAt: -1});
+  const {page, limit, skip} = parsePagination(req, 25);
+  const filter: Record<string, unknown> = {role: 'student'};
+
+  if (req.query.status === 'active' || req.query.status === 'suspended') {
+    filter.accountStatus = req.query.status;
+  }
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (q) {
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$or = [
+      {name: {$regex: escaped, $options: 'i'}},
+      {email: {$regex: escaped, $options: 'i'}},
+      {usn: {$regex: escaped, $options: 'i'}},
+    ];
+  }
+
+  const [users, total] = await Promise.all([
+    User.find(filter).sort({createdAt: -1}).skip(skip).limit(limit),
+    User.countDocuments(filter),
+  ]);
+
   res.status(200).json({
     students: users.map(serializePrivateUser),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
+}
+
+export async function getAdminStudentHistory(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const logs = await ModerationLog.find({targetId: req.params.id})
+    .sort({createdAt: -1})
+    .limit(20);
+  res.status(200).json({
+    logs: logs.map((l) => ({
+      id: String(l._id),
+      adminName: l.adminName,
+      action: l.action,
+      details: l.details,
+      createdAt: l.createdAt.toISOString(),
+    })),
   });
 }
 
@@ -159,9 +236,13 @@ export async function setStudentAccountStatus(
   if (!req.user) throw new AppError('Authentication required', 401);
   const status = req.body?.accountStatus === 'suspended' ? 'suspended' : 'active';
   const student = await User.findById(req.params.id);
-  if (!student || student.role !== 'student') {
-    throw new AppError('Student account not found.', 404);
+  if (!student) {
+    throw new AppError('User account not found.', 404);
   }
+  if (student.role === 'admin' || String(student._id) === String(req.user._id)) {
+    throw new AppError('Admin accounts cannot be suspended.', 403);
+  }
+
   student.accountStatus = status;
   await student.save();
 
@@ -183,18 +264,49 @@ export async function setStudentAccountStatus(
 }
 
 export async function getAdminListings(
-  _req: Request,
+  req: Request,
   res: Response
 ): Promise<void> {
-  const items = await Listing.find()
-    .populate('sellerId', 'name department semester hostelOrArea ratingAvg ratingCount completedSalesCount createdAt')
-    .sort({createdAt: -1})
-    .limit(100);
+  const {page, limit, skip} = parsePagination(req, 25);
+  const filter: Record<string, unknown> = {};
+  if (
+    typeof req.query.status === 'string' &&
+    req.query.status &&
+    req.query.status !== 'all'
+  ) {
+    filter.status = req.query.status;
+  }
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (q) {
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.title = {$regex: escaped, $options: 'i'};
+  }
+
+  const [items, total] = await Promise.all([
+    Listing.find(filter)
+      .populate(
+        'sellerId',
+        'name department semester hostelOrArea ratingAvg ratingCount completedSalesCount createdAt'
+      )
+      .sort({createdAt: -1})
+      .skip(skip)
+      .limit(limit),
+    Listing.countDocuments(filter),
+  ]);
 
   res.status(200).json({
     items: items.map((i) =>
-      serializeListing(i, i.sellerId as unknown as Parameters<typeof serializeListing>[1])
+      serializeListing(
+        i,
+        i.sellerId as unknown as Parameters<typeof serializeListing>[1]
+      )
     ),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
   });
 }
 
@@ -234,13 +346,27 @@ export async function moderateListing(
 }
 
 export async function getAdminReports(
-  _req: Request,
+  req: Request,
   res: Response
 ): Promise<void> {
-  const reports = await Report.find()
-    .populate('reporterId', 'name')
-    .sort({createdAt: -1})
-    .limit(100);
+  const {page, limit, skip} = parsePagination(req, 25);
+  const filter: Record<string, unknown> = {};
+  if (
+    typeof req.query.status === 'string' &&
+    req.query.status &&
+    req.query.status !== 'all'
+  ) {
+    filter.status = req.query.status;
+  }
+
+  const [reports, total] = await Promise.all([
+    Report.find(filter)
+      .populate('reporterId', 'name')
+      .sort({createdAt: -1})
+      .skip(skip)
+      .limit(limit),
+    Report.countDocuments(filter),
+  ]);
 
   res.status(200).json({
     reports: reports.map((r) => ({
@@ -257,6 +383,12 @@ export async function getAdminReports(
       createdAt: r.createdAt.toISOString(),
       resolvedAt: r.resolvedAt?.toISOString(),
     })),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
   });
 }
 
@@ -284,6 +416,10 @@ export async function resolveReport(
     report.status = 'reviewed';
     report.adminNote = note || 'Listing removed after moderation review.';
   } else if (action === 'suspend_user' && report.targetType === 'user') {
+    const targetUser = await User.findById(report.targetId);
+    if (targetUser?.role === 'admin') {
+      throw new AppError('Admin accounts cannot be suspended.', 403);
+    }
     await User.updateOne(
       {_id: report.targetId, role: 'student'},
       {$set: {accountStatus: 'suspended'}}
@@ -456,10 +592,14 @@ export async function deleteAdminAnnouncement(
 }
 
 export async function getModerationLogs(
-  _req: Request,
+  req: Request,
   res: Response
 ): Promise<void> {
-  const logs = await ModerationLog.find().sort({createdAt: -1}).limit(100);
+  const {page, limit, skip} = parsePagination(req, 30);
+  const [logs, total] = await Promise.all([
+    ModerationLog.find().sort({createdAt: -1}).skip(skip).limit(limit),
+    ModerationLog.countDocuments(),
+  ]);
   res.status(200).json({
     logs: logs.map((l) => ({
       id: String(l._id),
@@ -470,5 +610,11 @@ export async function getModerationLogs(
       details: l.details,
       createdAt: l.createdAt.toISOString(),
     })),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
   });
 }

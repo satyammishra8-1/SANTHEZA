@@ -1,31 +1,27 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {v2 as cloudinary} from 'cloudinary';
+import ImageKit from 'imagekit';
 import multer from 'multer';
 import {env} from '../config/env.js';
 import {AppError} from '../utils/errors.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-export const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
-
-const hasCloudinary =
-  Boolean(env.cloudinary.cloudName) &&
-  Boolean(env.cloudinary.apiKey) &&
-  Boolean(env.cloudinary.apiSecret);
-
-if (hasCloudinary) {
-  cloudinary.config({
-    cloud_name: env.cloudinary.cloudName,
-    api_key: env.cloudinary.apiKey,
-    api_secret: env.cloudinary.apiSecret,
-  });
-}
-
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 export const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_LISTING_IMAGES = 5;
+
+function getImageKitClient(): ImageKit {
+  const {publicKey, privateKey, urlEndpoint} = env.imagekit;
+  if (!publicKey || !privateKey || !urlEndpoint) {
+    throw new AppError(
+      'Image upload service (ImageKit) is not configured on the server. Please set IMAGEKIT_PUBLIC_KEY, IMAGEKIT_PRIVATE_KEY, and IMAGEKIT_URL_ENDPOINT.',
+      503,
+      'IMAGEKIT_NOT_CONFIGURED'
+    );
+  }
+  return new ImageKit({
+    publicKey,
+    privateKey,
+    urlEndpoint,
+  });
+}
 
 export const uploadImagesMiddleware = multer({
   storage: multer.memoryStorage(),
@@ -44,45 +40,49 @@ export const uploadImagesMiddleware = multer({
 
 export interface UploadedImageResult {
   url: string;
-  publicId?: string;
+  fileId: string;
 }
 
 export async function uploadImageBuffer(
   file: Express.Multer.File
 ): Promise<UploadedImageResult> {
-  if (hasCloudinary) {
-    const result = await new Promise<{secure_url: string; public_id: string}>(
-      (resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-          {
-            folder: 'santheza/listings',
-            resource_type: 'image',
-            transformation: [{width: 1400, crop: 'limit', quality: 'auto'}],
-          },
-          (error, res) => {
-            if (error || !res) {
-              reject(error ?? new Error('Cloudinary upload failed'));
-              return;
-            }
-            resolve({secure_url: res.secure_url, public_id: res.public_id});
-          }
-        );
-        stream.end(file.buffer);
-      }
-    );
-    return {url: result.secure_url, publicId: result.public_id};
-  }
-
-  // Local disk fallback for development when Cloudinary credentials are not set
-  await fs.mkdir(UPLOADS_DIR, {recursive: true});
+  const ik = getImageKitClient();
   const ext =
     file.mimetype === 'image/png'
-      ? '.png'
+      ? 'png'
       : file.mimetype === 'image/webp'
-        ? '.webp'
-        : '.jpg';
-  const filename = `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
-  const fullPath = path.join(UPLOADS_DIR, filename);
-  await fs.writeFile(fullPath, file.buffer);
-  return {url: `/uploads/${filename}`};
+        ? 'webp'
+        : 'jpg';
+  const fileName = `listing-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  try {
+    const res = await ik.upload({
+      file: file.buffer,
+      fileName,
+      folder: '/santheza/listings',
+      useUniqueFileName: true,
+    });
+    return {
+      url: res.url,
+      fileId: res.fileId,
+    };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    const msg = error instanceof Error ? error.message : 'Image upload failed.';
+    throw new AppError(`ImageKit upload failed: ${msg}`, 502);
+  }
+}
+
+export async function deleteImageKitFile(fileId: string): Promise<void> {
+  if (!fileId) return;
+  const {publicKey, privateKey, urlEndpoint} = env.imagekit;
+  if (!publicKey || !privateKey || !urlEndpoint) return;
+
+  try {
+    const ik = new ImageKit({publicKey, privateKey, urlEndpoint});
+    await ik.deleteFile(fileId);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.warn(`[imagekit] Failed to delete file ${fileId}: ${msg}`);
+  }
 }

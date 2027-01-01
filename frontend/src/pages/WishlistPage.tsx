@@ -1,5 +1,6 @@
 import {ArrowRight, Heart} from 'lucide-react';
 import {Link} from 'react-router-dom';
+import {MarketplaceSubnav} from '@/src/components/marketplace/MarketplaceSubnav';
 import {ProductCard} from '@/src/components/marketplace/ProductCard';
 import {Container} from '@/src/components/ui/Container';
 import {EmptyState} from '@/src/components/ui/EmptyState';
@@ -13,7 +14,9 @@ export function WishlistPage() {
   const {wishlistProducts} = useMarketplace();
 
   return (
-    <section className="bg-[#f6f8f4] py-12 sm:py-16">
+    <>
+      <MarketplaceSubnav />
+      <section className="bg-[#f6f8f4] py-10 sm:py-12">
       <Container>
         <div className="mb-10 flex flex-col gap-3 border-b border-[#ded9ce] pb-8 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -75,5 +78,6 @@ export function WishlistPage() {
         )}
       </Container>
     </section>
+    </>
   );
 }

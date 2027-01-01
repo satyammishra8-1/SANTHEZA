@@ -11,6 +11,7 @@ export type ListingStatus =
 
 export interface IListingImage {
   url: string;
+  fileId?: string;
   publicId?: string;
 }
 
@@ -42,6 +43,7 @@ export interface IListing extends Document {
 const ListingImageSchema = new Schema<IListingImage>(
   {
     url: {type: String, required: true},
+    fileId: {type: String},
     publicId: {type: String},
   },
   {_id: false}

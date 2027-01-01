@@ -52,11 +52,17 @@ export function LoginPage() {
       navigate('/admin', {replace: true});
       return;
     }
-    if (from && !from.startsWith('/admin')) {
+    if (
+      from &&
+      !from.startsWith('/admin') &&
+      from !== '/' &&
+      from !== '/login' &&
+      from !== '/register'
+    ) {
       navigate(from, {replace: true});
       return;
     }
-    navigate('/dashboard', {replace: true});
+    navigate('/explore', {replace: true});
   };
 
   return (

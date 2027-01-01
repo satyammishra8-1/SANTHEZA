@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   ClipboardList,
   Flag,
+  Handshake,
+  MessageSquare,
   Package,
   ShieldAlert,
   Users,
@@ -25,15 +27,23 @@ import {formatRelativeDate} from '@/src/utils/format';
 interface OverviewResponse {
   stats: {
     totalUsers: number;
+    activeUsers: number;
     suspendedUsers: number;
     totalListings: number;
     activeListings: number;
     reservedListings: number;
     soldListings: number;
     removedListings: number;
-    pendingReports: number;
-    openRequests: number;
+    reportedListings: number;
+    totalConversations: number;
+    totalMessages: number;
+    totalOffers: number;
+    acceptedOffers: number;
+    totalTransactions: number;
     completedTransactions: number;
+    pendingReports: number;
+    resolvedReports: number;
+    openRequests: number;
     categoryData: Array<{
       name: string;
       active: number;
@@ -53,7 +63,7 @@ interface OverviewResponse {
 }
 
 export function AdminOverviewPage() {
-  useDocumentTitle('Admin Overview — Santheza');
+  useDocumentTitle('Super-Admin Overview — Santheza');
   const {catalogVersion} = useMarketplace();
   const [data, setData] = useState<OverviewResponse | null>(null);
 
@@ -75,23 +85,44 @@ export function AdminOverviewPage() {
 
   const kpis = [
     {
-      label: 'Registered Students',
+      label: 'Total Users',
       value: stats.totalUsers,
-      sub: `${stats.suspendedUsers} suspended`,
+      sub: `${stats.activeUsers} active · ${stats.suspendedUsers} suspended`,
       icon: Users,
       to: '/admin/students',
     },
     {
-      label: 'Active Listings',
-      value: stats.activeListings,
-      sub: `${stats.reservedListings} reserved · ${stats.soldListings} sold`,
+      label: 'Listings',
+      value: stats.totalListings,
+      sub: `${stats.activeListings} active · ${stats.soldListings} sold · ${stats.removedListings} removed`,
       icon: Package,
       to: '/admin/products',
     },
     {
-      label: 'Pending Reports',
+      label: 'Conversations & Chat',
+      value: stats.totalConversations,
+      sub: `${stats.totalMessages} total messages`,
+      icon: MessageSquare,
+      to: '/admin/activity',
+    },
+    {
+      label: 'Offers & Transactions',
+      value: stats.totalOffers,
+      sub: `${stats.acceptedOffers} accepted · ${stats.totalTransactions} handovers`,
+      icon: Handshake,
+      to: '/admin/activity',
+    },
+    {
+      label: 'Completed Handovers',
+      value: stats.completedTransactions,
+      sub: `${stats.openRequests} open wanted requests`,
+      icon: CheckCircle2,
+      to: '/admin/products',
+    },
+    {
+      label: 'Reports Queue',
       value: stats.pendingReports,
-      sub: 'Moderation queue',
+      sub: `${stats.resolvedReports} resolved · ${stats.reportedListings} reported listings`,
       icon: Flag,
       to: '/admin/reports',
       highlight: stats.pendingReports > 0,
@@ -99,23 +130,16 @@ export function AdminOverviewPage() {
     {
       label: 'Open Wanted Requests',
       value: stats.openRequests,
-      sub: 'Buyer demand board',
+      sub: 'Live buyer demand',
       icon: ClipboardList,
       to: '/requests',
     },
     {
-      label: 'Completed Handovers',
-      value: stats.completedTransactions,
-      sub: 'Two-sided confirmed',
-      icon: CheckCircle2,
-      to: '/admin/products',
-    },
-    {
-      label: 'Removed Listings',
-      value: stats.removedListings,
-      sub: 'Policy enforcement',
+      label: 'Moderation Enforcement',
+      value: stats.removedListings + stats.suspendedUsers,
+      sub: `${stats.removedListings} listings removed · ${stats.suspendedUsers} suspended`,
       icon: ShieldAlert,
-      to: '/admin/products',
+      to: '/admin/reports',
     },
   ];
 
@@ -123,15 +147,15 @@ export function AdminOverviewPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-[#0b1812] sm:text-3xl">
-          Campus Marketplace Overview
+          Platform Overview
         </h1>
         <p className="mt-1 text-sm text-[#5b6e64]">
-          Live MongoDB metrics across students, listings, requests, handovers,
-          and reports.
+          Live MongoDB metrics across users, listings, conversations, offers,
+          handovers, and moderation reports.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -199,7 +223,7 @@ export function AdminOverviewPage() {
       <section className="rounded-3xl border border-[#0b1812]/8 bg-white p-6">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-lg font-bold text-[#0b1812]">
-            Recent Moderation Activity
+            Recent Platform Activity
           </h2>
           <Link
             to="/admin/activity"

@@ -7,6 +7,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import {MarketplaceSubnav} from '@/src/components/marketplace/MarketplaceSubnav';
 import {Container} from '@/src/components/ui/Container';
 import {Modal} from '@/src/components/ui/Modal';
 import {useAuth} from '@/src/context/AuthContext';
@@ -115,7 +116,9 @@ export function RequestsPage() {
   };
 
   return (
-    <section className="bg-[#f6f8f4] py-12 sm:py-16">
+    <>
+      <MarketplaceSubnav />
+      <section className="bg-[#f6f8f4] py-10 sm:py-12">
       <Container>
         <div className="mb-8 flex flex-col gap-4 border-b border-[#ded9ce] pb-8 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -381,5 +384,6 @@ export function RequestsPage() {
         </form>
       </Modal>
     </section>
+    </>
   );
 }

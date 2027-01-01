@@ -50,9 +50,14 @@ export const env = {
   sessionSecret,
   cookieName: process.env.COOKIE_NAME?.trim() || 'santheza_sid',
   cookieSecure: process.env.COOKIE_SECURE === 'true' || nodeEnv === 'production',
-  cloudinary: {
-    cloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim() || '',
-    apiKey: process.env.CLOUDINARY_API_KEY?.trim() || '',
-    apiSecret: process.env.CLOUDINARY_API_SECRET?.trim() || '',
+  superAdmin: {
+    name: process.env.SUPER_ADMIN_NAME?.trim() || '',
+    email: process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() || '',
+    password: process.env.SUPER_ADMIN_PASSWORD || '',
+  },
+  imagekit: {
+    publicKey: process.env.IMAGEKIT_PUBLIC_KEY?.trim() || '',
+    privateKey: process.env.IMAGEKIT_PRIVATE_KEY?.trim() || '',
+    urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT?.trim() || '',
   },
 } as const;

@@ -3,7 +3,6 @@ import cors from 'cors';
 import express, {type NextFunction, type Request, type Response} from 'express';
 import helmet from 'helmet';
 import {env} from './config/env.js';
-import {UPLOADS_DIR} from './config/upload.js';
 import {apiLimiter} from './middleware/rateLimit.js';
 import {authRouter} from './routes/auth.js';
 import {healthRouter} from './routes/health.js';
@@ -33,9 +32,6 @@ export function createApp() {
   app.use(express.json({limit: '2mb'}));
   app.use(express.urlencoded({extended: true}));
   app.use(cookieParser());
-
-  // Serve locally uploaded images in development
-  app.use('/uploads', express.static(UPLOADS_DIR));
 
   app.use('/api', apiLimiter);
   app.use('/api/health', healthRouter);

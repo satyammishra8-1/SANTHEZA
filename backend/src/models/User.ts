@@ -24,6 +24,12 @@ export interface IUser extends Document {
   updatedAt: Date;
 }
 
+export function normalizeUsn(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim().toUpperCase();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 const UserSchema = new Schema<IUser>(
   {
     collegeId: {type: Schema.Types.ObjectId, ref: 'College', required: true, index: true},
@@ -46,6 +52,24 @@ const UserSchema = new Schema<IUser>(
   {timestamps: true}
 );
 
-UserSchema.index({collegeId: 1, usn: 1}, {unique: true, sparse: true});
+UserSchema.pre('validate', function (next) {
+  const normalized = normalizeUsn(this.usn);
+  if (normalized) {
+    this.usn = normalized;
+  } else {
+    this.usn = undefined;
+  }
+  next();
+});
+
+// Partial unique index: enforces USN uniqueness per college ONLY when usn is a non-empty string.
+// Users who omit USN will not have a `usn` field stored and will never collide.
+UserSchema.index(
+  {collegeId: 1, usn: 1},
+  {
+    unique: true,
+    partialFilterExpression: {usn: {$type: 'string'}},
+  }
+);
 
 export const User = mongoose.model<IUser>('User', UserSchema);

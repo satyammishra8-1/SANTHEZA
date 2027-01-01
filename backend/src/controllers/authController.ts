@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {getDefaultCollege} from '../config/bootstrap.js';
 import {Listing} from '../models/Listing.js';
 import {Review} from '../models/Review.js';
-import {User, type IUser} from '../models/User.js';
+import {User, normalizeUsn, type IUser} from '../models/User.js';
 import {AppError} from '../utils/errors.js';
 import {
   clearAuthCookie,
@@ -21,10 +21,9 @@ const registerSchema = z.object({
     .max(128),
   usn: z
     .string()
-    .trim()
     .max(20)
     .optional()
-    .transform((v) => (v && v.length > 0 ? v.toUpperCase() : undefined)),
+    .transform((v) => normalizeUsn(v)),
 });
 
 const loginSchema = z.object({
@@ -36,10 +35,9 @@ const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   usn: z
     .string()
-    .trim()
     .max(20)
     .optional()
-    .transform((v) => (v && v.length > 0 ? v.toUpperCase() : undefined)),
+    .transform((v) => (v === undefined ? undefined : normalizeUsn(v) ?? '')),
   department: z.string().trim().max(80).optional(),
   semester: z.number().int().min(1).max(8).optional(),
   hostelOrArea: z.string().trim().max(100).optional(),
@@ -118,15 +116,35 @@ export async function register(req: Request, res: Response): Promise<void> {
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.create({
-    collegeId: college._id,
-    role: 'student',
-    accountStatus: 'active',
-    name,
-    email,
-    passwordHash,
-    ...(usn ? {usn} : {}),
-  });
+  let user: IUser;
+  try {
+    user = await User.create({
+      collegeId: college._id,
+      role: 'student',
+      accountStatus: 'active',
+      name,
+      email,
+      passwordHash,
+      ...(usn ? {usn} : {}),
+    });
+  } catch (err: unknown) {
+    if (
+      err &&
+      typeof err === 'object' &&
+      'code' in err &&
+      (err as {code?: number}).code === 11000
+    ) {
+      const keyPattern = (err as {keyPattern?: Record<string, unknown>}).keyPattern;
+      if (keyPattern?.usn) {
+        throw new AppError(
+          'This USN is already registered at your college.',
+          409
+        );
+      }
+      throw new AppError('An account with this email already exists.', 409);
+    }
+    throw err;
+  }
 
   const token = signAuthToken({
     userId: String(user._id),
@@ -194,19 +212,45 @@ export async function updateProfile(req: Request, res: Response): Promise<void> 
   }
 
   const updates = parsed.data;
-  if (updates.usn && updates.usn !== req.user.usn) {
+  const {usn, ...restUpdates} = updates;
+
+  if (usn && usn !== req.user.usn) {
     const conflict = await User.findOne({
       collegeId: req.user.collegeId,
-      usn: updates.usn,
+      usn,
       _id: {$ne: req.user._id},
     });
     if (conflict) {
-      throw new AppError('This USN is already associated with another account.', 409);
+      throw new AppError(
+        'This USN is already associated with another account.',
+        409
+      );
     }
   }
 
-  Object.assign(req.user, updates);
-  await req.user.save();
+  Object.assign(req.user, restUpdates);
+  if (usn === '') {
+    req.user.usn = undefined;
+  } else if (usn !== undefined) {
+    req.user.usn = usn;
+  }
+
+  try {
+    await req.user.save();
+  } catch (err: unknown) {
+    if (
+      err &&
+      typeof err === 'object' &&
+      'code' in err &&
+      (err as {code?: number}).code === 11000
+    ) {
+      throw new AppError(
+        'This USN is already associated with another account.',
+        409
+      );
+    }
+    throw err;
+  }
 
   res.status(200).json({user: serializePrivateUser(req.user)});
 }

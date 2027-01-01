@@ -2,6 +2,7 @@ import {ArrowLeft, Gift, SearchX} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {Link, useParams, useSearchParams} from 'react-router-dom';
 import {FilterBar} from '@/src/components/marketplace/FilterBar';
+import {MarketplaceSubnav} from '@/src/components/marketplace/MarketplaceSubnav';
 import {ProductCard} from '@/src/components/marketplace/ProductCard';
 import {Button} from '@/src/components/ui/Button';
 import {Container} from '@/src/components/ui/Container';
@@ -140,7 +141,9 @@ export function ExplorePage() {
   ].filter(Boolean).length;
 
   return (
-    <section className="bg-[#f6f8f4] py-12 sm:py-16">
+    <>
+      <MarketplaceSubnav />
+      <section className="bg-[#f6f8f4] py-10 sm:py-12">
       <Container>
         <div className="mb-8 border-b border-[#ded9ce] pb-8">
           <div className="flex items-center gap-2 text-xs text-[#5d6662]">
@@ -305,5 +308,6 @@ export function ExplorePage() {
         </div>
       </Container>
     </section>
+    </>
   );
 }

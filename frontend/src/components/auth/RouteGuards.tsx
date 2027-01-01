@@ -4,6 +4,24 @@ import {ShieldAlert} from 'lucide-react';
 import {Container} from '@/src/components/ui/Container';
 import {useAuth} from '@/src/context/AuthContext';
 
+export function RedirectIfAuthenticated({children}: {children: ReactNode}) {
+  const {isAuthenticated, isAdmin, loading} = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0b1812] border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to={isAdmin ? '/admin' : '/explore'} replace />;
+  }
+
+  return <>{children}</>;
+}
+
 export function RequireAuth({children}: {children: ReactNode}) {
   const {isAuthenticated, isSuspended, loading} = useAuth();
   const location = useLocation();
@@ -124,16 +142,16 @@ export function RequireAdmin({children}: {children: ReactNode}) {
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
-              to="/dashboard"
+              to="/explore"
               className="rounded-full border border-[#0b1812]/15 px-5 py-2.5 text-sm font-semibold text-[#0b1812]"
             >
-              Student Dashboard
+              Browse Marketplace
             </Link>
             <Link
-              to="/login"
+              to="/dashboard"
               className="rounded-full bg-[#0b1812] px-5 py-2.5 text-sm font-semibold text-white"
             >
-              Switch Account
+              Student Dashboard
             </Link>
           </div>
         </div>

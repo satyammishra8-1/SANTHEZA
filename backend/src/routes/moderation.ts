@@ -9,6 +9,7 @@ import {
   getAdminListings,
   getAdminOverview,
   getAdminReports,
+  getAdminStudentHistory,
   getAdminStudents,
   getModerationLogs,
   moderateListing,
@@ -30,6 +31,7 @@ moderationRouter.post('/reports', requireAuth, asyncHandler(submitReport));
 // Admin endpoints
 moderationRouter.get('/admin/overview', requireAuth, requireAdmin, asyncHandler(getAdminOverview));
 moderationRouter.get('/admin/students', requireAuth, requireAdmin, asyncHandler(getAdminStudents));
+moderationRouter.get('/admin/students/:id/history', requireAuth, requireAdmin, asyncHandler(getAdminStudentHistory));
 moderationRouter.patch('/admin/students/:id/status', requireAuth, requireAdmin, asyncHandler(setStudentAccountStatus));
 moderationRouter.get('/admin/listings', requireAuth, requireAdmin, asyncHandler(getAdminListings));
 moderationRouter.patch('/admin/listings/:id/moderate', requireAuth, requireAdmin, asyncHandler(moderateListing));

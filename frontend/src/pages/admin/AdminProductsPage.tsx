@@ -14,25 +14,25 @@ export function AdminProductsPage() {
   const [products, setProducts] = useState<ApiListing[]>([]);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [removeTarget, setRemoveTarget] = useState<ApiListing | null>(null);
   const [removeReason, setRemoveReason] = useState('');
 
   useEffect(() => {
-    apiRequest<{items: ApiListing[]}>('/api/admin/listings')
-      .then((res) => setProducts(res.items))
-      .catch(() => setProducts([]));
-  }, [catalogVersion]);
+    const qs = new URLSearchParams({page: String(page), limit: '25'});
+    if (statusFilter !== 'all') qs.set('status', statusFilter);
+    if (query.trim()) qs.set('q', query.trim());
 
-  const filtered = products.filter((item) => {
-    const q = query.trim().toLowerCase();
-    const matchesQ =
-      !q ||
-      item.title.toLowerCase().includes(q) ||
-      (item.seller?.name.toLowerCase().includes(q) ?? false);
-    const matchesStatus =
-      statusFilter === 'all' || item.status === statusFilter;
-    return matchesQ && matchesStatus;
-  });
+    apiRequest<{items: ApiListing[]; pagination: {totalPages: number}}>(
+      `/api/admin/listings?${qs.toString()}`
+    )
+      .then((res) => {
+        setProducts(res.items);
+        setTotalPages(res.pagination.totalPages);
+      })
+      .catch(() => setProducts([]));
+  }, [catalogVersion, page, statusFilter, query]);
 
   const confirmRemove = async () => {
     if (!removeTarget) return;
@@ -85,7 +85,10 @@ export function AdminProductsPage() {
             <button
               key={st}
               type="button"
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               className={`rounded-xl px-3.5 py-2 text-xs font-semibold capitalize transition cursor-pointer ${
                 statusFilter === st
                   ? 'bg-[#0b1812] text-white'
@@ -102,8 +105,11 @@ export function AdminProductsPage() {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search item or seller..."
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search listing title..."
             className="w-full rounded-xl border border-[#0b1812]/12 bg-[#f8faf7] py-2 pl-9 pr-3 text-sm outline-none focus:border-[#0b1812]"
           />
         </div>
@@ -121,7 +127,7 @@ export function AdminProductsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#0b1812]/6">
-            {filtered.map((item) => (
+            {products.map((item) => (
               <tr key={item.id} className="hover:bg-[#f8faf7]">
                 <td className="px-5 py-3.5">
                   <p className="font-semibold text-[#0b1812]">{item.title}</p>
@@ -175,6 +181,30 @@ export function AdminProductsPage() {
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+            className="rounded-full border border-[#0b1812]/15 bg-white px-4 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+          >
+            Previous
+          </button>
+          <span className="font-mono text-xs text-[#4c5e54]">
+            Page {page} of {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded-full border border-[#0b1812]/15 bg-white px-4 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+          >
+            Next
+          </button>
+        </div>
+      )}
 
       <Modal
         open={Boolean(removeTarget)}

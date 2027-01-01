@@ -2,14 +2,33 @@ import type {Request, Response} from 'express';
 import {z} from 'zod';
 import {
   MAX_LISTING_IMAGES,
+  deleteImageKitFile,
   uploadImageBuffer,
   type UploadedImageResult,
 } from '../config/upload.js';
 import {Category} from '../models/Category.js';
 import {Listing, type IListing} from '../models/Listing.js';
-import {User, type IUser} from '../models/User.js';
+import {type IUser} from '../models/User.js';
 import {AppError} from '../utils/errors.js';
 import {serializePublicProfile} from './authController.js';
+
+async function cleanupUnreferencedImageKitFiles(
+  fileIds: Array<string | undefined>,
+  excludeListingId?: string
+): Promise<void> {
+  const uniqueIds = Array.from(
+    new Set(fileIds.filter((id): id is string => Boolean(id)))
+  );
+  for (const fileId of uniqueIds) {
+    const stillUsed = await Listing.exists({
+      ...(excludeListingId ? {_id: {$ne: excludeListingId}} : {}),
+      'images.fileId': fileId,
+    });
+    if (!stillUsed) {
+      await deleteImageKitFile(fileId);
+    }
+  }
+}
 
 const createListingSchema = z.object({
   title: z.string().trim().min(3, 'Title must be at least 3 characters').max(140),
@@ -39,7 +58,22 @@ const updateListingSchema = createListingSchema.partial().extend({
   status: z.enum(['active', 'archived', 'sold']).optional(),
   renew: z.boolean().optional(),
   existingImages: z
-    .array(z.object({url: z.string(), publicId: z.string().optional()}))
+    .union([
+      z.string().transform((raw) => {
+        try {
+          return JSON.parse(raw) as Array<{url: string; fileId?: string; publicId?: string}>;
+        } catch {
+          return [];
+        }
+      }),
+      z.array(
+        z.object({
+          url: z.string(),
+          fileId: z.string().optional(),
+          publicId: z.string().optional(),
+        })
+      ),
+    ])
     .optional(),
 });
 
@@ -338,6 +372,8 @@ export async function updateListing(req: Request, res: Response): Promise<void> 
     listing.expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   }
 
+  const previousFileIds = listing.images.map((img) => img.fileId);
+
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
   if (files.length > 0) {
     const newImages: UploadedImageResult[] = [];
@@ -351,6 +387,17 @@ export async function updateListing(req: Request, res: Response): Promise<void> 
   }
 
   await listing.save();
+
+  const currentFileIdSet = new Set(
+    listing.images.map((img) => img.fileId).filter(Boolean)
+  );
+  const removedFileIds = previousFileIds.filter(
+    (fid) => fid && !currentFileIdSet.has(fid)
+  );
+  if (removedFileIds.length > 0) {
+    await cleanupUnreferencedImageKitFiles(removedFileIds, String(listing._id));
+  }
+
   res.status(200).json({listing: serializeListing(listing, req.user)});
 }
 
@@ -364,6 +411,8 @@ export async function deleteListing(req: Request, res: Response): Promise<void> 
     throw new AppError('You do not have permission to delete this listing.', 403);
   }
 
+  const fileIdsToClean = listing.images.map((img) => img.fileId);
   await listing.deleteOne();
+  await cleanupUnreferencedImageKitFiles(fileIdsToClean);
   res.status(200).json({ok: true});
 }
