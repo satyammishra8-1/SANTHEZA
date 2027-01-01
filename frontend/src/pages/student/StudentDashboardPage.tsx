@@ -1,72 +1,72 @@
-import {useMemo} from 'react';
+import {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {
-  AlertTriangle,
-  ArrowRight,
   Bell,
   CheckCircle2,
-  Clock,
-  CreditCard,
+  ClipboardList,
+  Handshake,
   Heart,
   MessageSquare,
   Package,
   PlusCircle,
-  ShieldAlert,
 } from 'lucide-react';
 import {useAuth} from '@/src/context/AuthContext';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 import {useDocumentTitle} from '@/src/hooks/useDocumentTitle';
-import {notificationService} from '@/src/services/notificationService';
-import {getDaysRemaining, productService} from '@/src/services/productService';
-import {transactionService} from '@/src/services/transactionService';
+import {apiRequest} from '@/src/services/apiClient';
+import type {
+  ApiListing,
+  ApiNotification,
+  ApiTransaction,
+} from '@/src/types/api';
 import {formatInr, formatRelativeDate} from '@/src/utils/format';
 
 export function StudentDashboardPage() {
   useDocumentTitle('Dashboard — Santheza');
-  const {user, isVerifiedStudent} = useAuth();
+  const {user} = useAuth();
   const {catalogVersion, unreadMessagesCount, wishlistIds} = useMarketplace();
 
-  const data = useMemo(() => {
-    if (!user) return null;
-    const myListings = productService.getSellerProducts(user.id);
-    const expiringSoon = productService.getExpiringSoonProducts(user.id);
-    const notifications = notificationService
-      .getNotificationsForUser(user.id)
-      .slice(0, 4);
-    const transactions = transactionService
-      .getTransactionsForUser(user.id)
-      .slice(0, 3);
-    return {
-      activeCount: myListings.filter((p) => p.status === 'active').length,
-      soldCount: myListings.filter((p) => p.status === 'sold').length,
-      expiredCount: myListings.filter((p) => p.status === 'expired').length,
-      expiringSoon,
-      notifications,
-      transactions,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const [listings, setListings] = useState<ApiListing[]>([]);
+  const [notifications, setNotifications] = useState<ApiNotification[]>([]);
+  const [transactions, setTransactions] = useState<ApiTransaction[]>([]);
+
+  useEffect(() => {
+    if (!user) return;
+    apiRequest<{items: ApiListing[]}>('/api/listings/mine')
+      .then((res) => setListings(res.items))
+      .catch(() => {});
+    apiRequest<{items: ApiNotification[]}>('/api/notifications')
+      .then((res) => setNotifications(res.items.slice(0, 4)))
+      .catch(() => {});
+    apiRequest<{transactions: ApiTransaction[]}>('/api/transactions/mine')
+      .then((res) => setTransactions(res.transactions.slice(0, 3)))
+      .catch(() => {});
   }, [user, catalogVersion]);
 
-  if (!user || !data) return null;
+  if (!user) return null;
+
+  const activeCount = listings.filter((p) => p.status === 'active').length;
+  const reservedCount = listings.filter((p) => p.status === 'reserved').length;
+  const soldCount = listings.filter((p) => p.status === 'sold').length;
 
   const stats = [
     {
       label: 'Active Listings',
-      value: data.activeCount,
+      value: activeCount,
       icon: Package,
       to: '/dashboard/listings',
     },
     {
-      label: 'Items Sold',
-      value: data.soldCount,
-      icon: CheckCircle2,
-      to: '/dashboard/listings?tab=sold',
+      label: 'Reserved',
+      value: reservedCount,
+      icon: Handshake,
+      to: '/dashboard/listings?tab=reserved',
     },
     {
-      label: 'Expired Listings',
-      value: data.expiredCount,
-      icon: Clock,
-      to: '/dashboard/listings?tab=expired',
+      label: 'Completed Sales',
+      value: soldCount,
+      icon: CheckCircle2,
+      to: '/dashboard/listings?tab=sold',
     },
     {
       label: 'Saved Items',
@@ -88,14 +88,15 @@ export function StudentDashboardPage() {
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-[#a3e635]">
-              {user.department} · {user.year}
+              {user.department || 'GCEM Campus'}
+              {user.semester ? ` · Sem ${user.semester}` : ''}
             </p>
             <h1 className="mt-1.5 font-display text-2xl font-bold sm:text-3xl">
               Hello, {user.name.split(' ')[0]}
             </h1>
             <p className="mt-1.5 text-sm text-[#a6bbb0]">
-              Manage your campus listings, buyer enquiries, direct payments, and
-              saved items from one place.
+              Manage your campus listings, offers, real-time chats, and
+              handovers from one place.
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -107,78 +108,16 @@ export function StudentDashboardPage() {
               Create Listing
             </Link>
             <Link
-              to="/explore"
+              to="/requests"
               className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
             >
-              Explore Campus
+              <ClipboardList className="h-4 w-4 text-[#a3e635]" />
+              Wanted Board
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Verification banner for non-verified accounts */}
-      {!isVerifiedStudent && (
-        <div className="flex flex-col gap-4 rounded-2xl border border-amber-300 bg-amber-50 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            {user.verificationStatus === 'rejected' ? (
-              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-            ) : (
-              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-            )}
-            <div>
-              <p className="text-sm font-bold text-[#0b1812]">
-                {user.verificationStatus === 'rejected'
-                  ? 'Campus ID Verification Rejected'
-                  : 'Verification Pending Review'}
-              </p>
-              <p className="mt-0.5 text-xs text-[#54665c]">
-                {user.verificationStatus === 'rejected'
-                  ? user.rejectionReason ||
-                    'Please re-upload a clearer College ID photo.'
-                  : 'You can browse and save items now. Listing creation and messaging unlock once an admin approves your GCEM ID.'}
-              </p>
-            </div>
-          </div>
-          <Link
-            to="/verify-email"
-            className="shrink-0 rounded-full bg-[#0b1812] px-4 py-2 text-xs font-semibold text-white"
-          >
-            Check Status
-          </Link>
-        </div>
-      )}
-
-      {/* Day 25+ expiry alert */}
-      {data.expiringSoon.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-orange-200 bg-orange-50/80 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-orange-600" />
-            <div>
-              <p className="text-sm font-bold text-[#0b1812]">
-                {data.expiringSoon.length} listing
-                {data.expiringSoon.length > 1 ? 's' : ''} expiring within 5 days
-              </p>
-              <p className="mt-0.5 text-xs text-[#5c5145]">
-                {data.expiringSoon
-                  .map(
-                    (item) =>
-                      `${item.title} (${getDaysRemaining(item.expiresAt)}d left)`
-                  )
-                  .join(' · ')}
-              </p>
-            </div>
-          </div>
-          <Link
-            to="/dashboard/listings"
-            className="shrink-0 inline-flex items-center gap-1 rounded-full border border-orange-300 bg-white px-4 py-2 text-xs font-semibold text-orange-800 hover:bg-orange-100"
-          >
-            Review & Renew
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      )}
-
-      {/* KPI Grid */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {stats.map((stat) => {
           const Icon = stat.icon;
@@ -202,7 +141,6 @@ export function StudentDashboardPage() {
         })}
       </div>
 
-      {/* Bottom 2-column Activity */}
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-3xl border border-[#0b1812]/8 bg-white p-6">
           <div className="flex items-center justify-between">
@@ -218,12 +156,12 @@ export function StudentDashboardPage() {
             </Link>
           </div>
           <div className="mt-4 space-y-3">
-            {data.notifications.length === 0 ? (
+            {notifications.length === 0 ? (
               <p className="py-6 text-center text-sm text-[#6b7d73]">
                 No notifications yet.
               </p>
             ) : (
-              data.notifications.map((n) => (
+              notifications.map((n) => (
                 <Link
                   key={n.id}
                   to={n.link || '/dashboard/notifications'}
@@ -251,8 +189,8 @@ export function StudentDashboardPage() {
         <section className="rounded-3xl border border-[#0b1812]/8 bg-white p-6">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-lg font-bold text-[#0b1812]">
-              <CreditCard className="h-4 w-4 text-[#4a6657]" />
-              Recent Payment Coordination
+              <Handshake className="h-4 w-4 text-[#4a6657]" />
+              Recent Campus Handovers
             </h2>
             <Link
               to="/dashboard/payments"
@@ -262,12 +200,12 @@ export function StudentDashboardPage() {
             </Link>
           </div>
           <div className="mt-4 space-y-3">
-            {data.transactions.length === 0 ? (
+            {transactions.length === 0 ? (
               <p className="py-6 text-center text-sm text-[#6b7d73]">
-                No direct payment records yet.
+                No active handovers yet.
               </p>
             ) : (
-              data.transactions.map((txn) => (
+              transactions.map((txn) => (
                 <Link
                   key={txn.id}
                   to="/dashboard/payments"
@@ -275,17 +213,19 @@ export function StudentDashboardPage() {
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-[#0b1812]">
-                      {txn.productTitle}
+                      {txn.listing?.title ?? 'Campus Item'}
                     </p>
                     <p className="mt-0.5 text-xs text-[#5b6e64]">
-                      {txn.method} ·{' '}
+                      {txn.pickupPoint} ·{' '}
                       <span className="capitalize">
                         {txn.status.replace('_', ' ')}
                       </span>
                     </p>
                   </div>
                   <span className="shrink-0 font-mono text-sm font-bold text-[#0b1812]">
-                    {formatInr(txn.amountInr)}
+                    {txn.agreedAmountInr === 0
+                      ? 'FREE'
+                      : formatInr(txn.agreedAmountInr)}
                   </span>
                 </Link>
               ))

@@ -8,9 +8,7 @@ import {
   Lock,
   Mail,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
-import {DEMO_ACCOUNTS} from '@/src/config/constants';
 import {useAuth} from '@/src/context/AuthContext';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 import {useDocumentTitle} from '@/src/hooks/useDocumentTitle';
@@ -25,12 +23,12 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const from =
-    (location.state as {from?: string} | null)?.from ?? null;
+  const from = (location.state as {from?: string} | null)?.from ?? null;
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     if (!email.trim() || !password) {
@@ -38,7 +36,10 @@ export function LoginPage() {
       return;
     }
 
-    const res = login(email, password);
+    setSubmitting(true);
+    const res = await login(email.trim(), password);
+    setSubmitting(false);
+
     if (!res.ok) {
       setError(res.error);
       return;
@@ -51,68 +52,33 @@ export function LoginPage() {
       navigate('/admin', {replace: true});
       return;
     }
-    if (from && !from.startsWith('/admin')) {
+    if (
+      from &&
+      !from.startsWith('/admin') &&
+      from !== '/' &&
+      from !== '/login' &&
+      from !== '/register'
+    ) {
       navigate(from, {replace: true});
       return;
     }
-    navigate('/dashboard', {replace: true});
-  };
-
-  const quickFill = (demoEmail: string, demoPassword: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    setError('');
+    navigate('/explore', {replace: true});
   };
 
   return (
     <div className="hero-atmosphere min-h-[calc(100vh-4.5rem)] py-12 text-white lg:py-16">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8">
+      <div className="mx-auto grid max-w-5xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8">
         <div className="lg:col-span-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#a3e635]/30 bg-[#0d2219] px-3.5 py-1.5 text-xs font-medium text-[#d4f59a]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#a3e635]" />
-            GCEM Demo Authentication
+            GCEM Campus Marketplace
           </div>
           <h1 className="mt-5 font-display text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl">
             Sign in to <span className="text-[#a3e635]">Santheza</span>
           </h1>
           <p className="mt-4 max-w-md text-base leading-relaxed text-[#b4c8bc]">
-            One student account handles buying, selling, messaging, saved items,
-            and direct payment coordination inside GCEM.
-          </p>
-
-          <div className="mt-8 space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#9db6a7]">
-              Demo Accounts (click to pre-fill)
-            </p>
-            {Object.values(DEMO_ACCOUNTS).map((account) => (
-              <button
-                key={account.email}
-                type="button"
-                onClick={() => quickFill(account.email, account.password)}
-                className="group flex w-full items-start justify-between gap-4 rounded-2xl border border-white/10 bg-[#0c1e17] p-4 text-left transition hover:border-[#a3e635]/50 hover:bg-[#11281f]"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-3.5 w-3.5 text-[#a3e635]" />
-                    <span className="text-sm font-semibold text-white">
-                      {account.label}
-                    </span>
-                  </div>
-                  <p className="mt-1 font-mono text-xs text-[#c7dcce]">
-                    {account.email} / {account.password}
-                  </p>
-                  <p className="mt-1 text-xs text-[#8ea799]">{account.note}</p>
-                </div>
-                <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[11px] font-medium text-[#d4f59a] transition group-hover:border-[#a3e635]/40">
-                  Use
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <p className="mt-5 text-xs text-[#849c8f]">
-            Simulated frontend-only sign-in using localStorage. Admin accounts
-            cannot be registered publicly.
+            One student account handles buying, selling, wanted requests,
+            real-time messaging, and safe campus handovers at GCEM.
           </p>
         </div>
 
@@ -122,7 +88,7 @@ export function LoginPage() {
               Welcome back
             </h2>
             <p className="mt-1 text-sm text-[#9db6a7]">
-              Enter your registered email and password.
+              Sign in with your email address and password.
             </p>
 
             {error && (
@@ -138,7 +104,7 @@ export function LoginPage() {
                   htmlFor="login-email"
                   className="mb-1.5 block text-xs font-medium text-[#c5d7cd]"
                 >
-                  College / Demo Email
+                  Email Address
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c998a]" />
@@ -148,27 +114,19 @@ export function LoginPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@santheza.demo"
+                    placeholder="you@example.com"
                     className="w-full rounded-xl border border-white/12 bg-[#07120d] py-3 pl-10 pr-4 text-sm text-white placeholder-[#5b7467] outline-none transition focus:border-[#a3e635]"
                   />
                 </div>
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label
-                    htmlFor="login-password"
-                    className="block text-xs font-medium text-[#c5d7cd]"
-                  >
-                    Password
-                  </label>
-                  <Link
-                    to="/forgot-password"
-                    className="text-xs font-medium text-[#a3e635] hover:underline"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
+                <label
+                  htmlFor="login-password"
+                  className="mb-1.5 block text-xs font-medium text-[#c5d7cd]"
+                >
+                  Password
+                </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c998a]" />
                   <input
@@ -197,9 +155,10 @@ export function LoginPage() {
 
               <button
                 type="submit"
-                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#a3e635] px-5 py-3 text-sm font-bold text-[#07110d] transition hover:bg-[#b5ee55]"
+                disabled={submitting}
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#a3e635] px-5 py-3 text-sm font-bold text-[#07110d] transition hover:bg-[#b5ee55] disabled:opacity-60 cursor-pointer"
               >
-                Sign in
+                {submitting ? 'Signing in...' : 'Sign in'}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
@@ -210,7 +169,7 @@ export function LoginPage() {
                 to="/register"
                 className="font-semibold text-[#a3e635] hover:underline"
               >
-                Create student account
+                Create an account
               </Link>
             </div>
           </div>

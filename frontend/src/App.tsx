@@ -2,15 +2,21 @@ import {useEffect} from 'react';
 import {MotionConfig} from 'motion/react';
 import {
   BrowserRouter,
+  Navigate,
   Outlet,
   Route,
   Routes,
   useLocation,
 } from 'react-router-dom';
-import {RequireAdmin, RequireAuth, RequireVerifiedStudent} from '@/src/components/auth/RouteGuards';
+import {
+  RedirectIfAuthenticated,
+  RequireAdmin,
+  RequireAuth,
+  RequireVerifiedStudent,
+} from '@/src/components/auth/RouteGuards';
 import {AppLayout} from '@/src/components/layout/AppLayout';
 import {Toast} from '@/src/components/ui/Toast';
-import {AuthProvider} from '@/src/context/AuthContext';
+import {AuthProvider, useAuth} from '@/src/context/AuthContext';
 import {MarketplaceProvider} from '@/src/context/MarketplaceContext';
 import {AdminLayout} from '@/src/layouts/AdminLayout';
 import {DashboardLayout} from '@/src/layouts/DashboardLayout';
@@ -18,12 +24,10 @@ import {ExplorePage} from '@/src/pages/ExplorePage';
 import {HomePage} from '@/src/pages/HomePage';
 import {NotFoundPage} from '@/src/pages/NotFoundPage';
 import {ProductDetailPage} from '@/src/pages/ProductDetailPage';
+import {RequestsPage} from '@/src/pages/RequestsPage';
 import {WishlistPage} from '@/src/pages/WishlistPage';
-import {ForgotPasswordPage} from '@/src/pages/auth/ForgotPasswordPage';
 import {LoginPage} from '@/src/pages/auth/LoginPage';
 import {RegisterPage} from '@/src/pages/auth/RegisterPage';
-import {ResetPasswordPage} from '@/src/pages/auth/ResetPasswordPage';
-import {VerifyEmailPage} from '@/src/pages/auth/VerifyEmailPage';
 import {SellerPublicProfilePage} from '@/src/pages/public/SellerPublicProfilePage';
 import {StudentDashboardPage} from '@/src/pages/student/StudentDashboardPage';
 import {MessagesPage} from '@/src/pages/student/MessagesPage';
@@ -65,6 +69,56 @@ function PublicShell() {
   );
 }
 
+/**
+ * Unified marketplace shell:
+ * - Authenticated students get the single standard DashboardLayout sidebar.
+ * - Unauthenticated visitors (or admins browsing) get the public AppLayout.
+ * - Waits for session verification so page refreshes never flicker.
+ */
+function AdaptiveMarketplaceShell() {
+  const {isAuthenticated, isAdmin, isSuspended, loading} = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f8f4]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0b1812] border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (isAuthenticated && !isAdmin && !isSuspended) {
+    return <DashboardLayout />;
+  }
+
+  return (
+    <AppLayout>
+      <Outlet />
+    </AppLayout>
+  );
+}
+
+function HomeRoute() {
+  const {isAuthenticated, isAdmin, loading} = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#07110d]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#a3e635] border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to={isAdmin ? '/admin' : '/explore'} replace />;
+  }
+
+  return (
+    <AppLayout>
+      <HomePage />
+    </AppLayout>
+  );
+}
+
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
@@ -73,23 +127,42 @@ export default function App() {
           <MarketplaceProvider>
             <ScrollManager />
             <Routes>
-              {/* Public Marketplace & Auth */}
+              {/* Landing & Auth Routes */}
+              <Route path="/" element={<HomeRoute />} />
               <Route element={<PublicShell />}>
-                <Route path="/" element={<HomePage />} />
+                <Route
+                  path="/login"
+                  element={
+                    <RedirectIfAuthenticated>
+                      <LoginPage />
+                    </RedirectIfAuthenticated>
+                  }
+                />
+                <Route
+                  path="/register"
+                  element={
+                    <RedirectIfAuthenticated>
+                      <RegisterPage />
+                    </RedirectIfAuthenticated>
+                  }
+                />
+                <Route
+                  path="/verify-email"
+                  element={<Navigate to="/explore" replace />}
+                />
+              </Route>
+
+              {/* Unified Marketplace Routes (Adaptive Layout: Standard Authenticated Sidebar when signed in) */}
+              <Route element={<AdaptiveMarketplaceShell />}>
                 <Route path="/explore" element={<ExplorePage />} />
                 <Route path="/category/:slug" element={<ExplorePage />} />
+                <Route path="/requests" element={<RequestsPage />} />
                 <Route path="/product/:id" element={<ProductDetailPage />} />
                 <Route path="/seller/:id" element={<SellerPublicProfilePage />} />
                 <Route path="/wishlist" element={<WishlistPage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-                <Route path="/verify-email" element={<VerifyEmailPage />} />
-                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                <Route path="/reset-password" element={<ResetPasswordPage />} />
-                <Route path="*" element={<NotFoundPage />} />
               </Route>
 
-              {/* Student & Seller Unified Dashboard */}
+              {/* Authenticated Student Workspace Routes */}
               <Route
                 path="/dashboard"
                 element={
@@ -144,7 +217,7 @@ export default function App() {
                 <Route path="profile" element={<StudentProfilePage />} />
               </Route>
 
-              {/* Independent Admin Moderation Console */}
+              {/* Independent Super-Admin Moderation Console */}
               <Route
                 path="/admin"
                 element={
@@ -160,6 +233,10 @@ export default function App() {
                 <Route path="categories" element={<AdminCategoriesPage />} />
                 <Route path="announcements" element={<AdminAnnouncementsPage />} />
                 <Route path="activity" element={<AdminActivityPage />} />
+              </Route>
+
+              <Route element={<PublicShell />}>
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Routes>
             <Toast />

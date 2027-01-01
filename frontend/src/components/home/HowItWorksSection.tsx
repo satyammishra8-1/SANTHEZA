@@ -1,28 +1,37 @@
 import {ArrowRight} from 'lucide-react';
-import {Link} from 'react-router-dom';
+import {Link, useNavigate} from 'react-router-dom';
 import {Container} from '@/src/components/ui/Container';
-import {useMarketplace} from '@/src/context/MarketplaceContext';
+import {useAuth} from '@/src/context/AuthContext';
 
 const steps = [
   {
     index: '01',
     title: 'Discover on campus',
-    body: 'Browse active textbooks, electronics, hostel essentials, and cycles without an account. Expired 30-day listings drop off automatically.',
+    body: 'Browse active textbooks, electronics, hostel essentials, and free giveaways without an account.',
   },
   {
     index: '02',
-    title: 'Connect directly',
-    body: 'Message the student seller on WhatsApp or save a Santheza enquiry to confirm condition and agree on a library, canteen, or hostel meetup.',
+    title: 'Chat & make an offer',
+    body: 'Message the student seller in real time, agree on a price, and reserve the item for campus pickup.',
   },
   {
     index: '03',
-    title: 'Inspect and pay peer-to-peer',
-    body: 'Check the item in person and pay directly via UPI or cash. Santheza holds no funds and charges zero commission.',
+    title: 'Inspect and confirm handover',
+    body: 'Check the item in person, pay directly via UPI or cash with zero commission, and leave a review.',
   },
 ];
 
 export function HowItWorksSection() {
-  const {openListItemModal} = useMarketplace();
+  const {user} = useAuth();
+  const navigate = useNavigate();
+
+  const handleSellClick = () => {
+    if (!user) {
+      navigate('/login', {state: {from: '/dashboard/listings/new'}});
+      return;
+    }
+    navigate('/dashboard/listings/new');
+  };
 
   return (
     <section
@@ -50,7 +59,7 @@ export function HowItWorksSection() {
             </Link>
             <button
               type="button"
-              onClick={openListItemModal}
+              onClick={handleSellClick}
               className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#d2d9d0] bg-white px-5 text-sm font-semibold text-[#07110d] transition-colors hover:border-[#14533c] cursor-pointer"
             >
               List an Item

@@ -1,7 +1,8 @@
-import {ArrowLeft, SearchX} from 'lucide-react';
-import {useEffect, useMemo, useState} from 'react';
+import {ArrowLeft, Gift, SearchX} from 'lucide-react';
+import {useEffect, useState} from 'react';
 import {Link, useParams, useSearchParams} from 'react-router-dom';
 import {FilterBar} from '@/src/components/marketplace/FilterBar';
+import {MarketplaceSubnav} from '@/src/components/marketplace/MarketplaceSubnav';
 import {ProductCard} from '@/src/components/marketplace/ProductCard';
 import {Button} from '@/src/components/ui/Button';
 import {Container} from '@/src/components/ui/Container';
@@ -9,7 +10,8 @@ import {EmptyState} from '@/src/components/ui/EmptyState';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 import {useDebouncedValue} from '@/src/hooks/useDebouncedValue';
 import {useDocumentTitle} from '@/src/hooks/useDocumentTitle';
-import {productService} from '@/src/services/productService';
+import {apiRequest} from '@/src/services/apiClient';
+import type {ApiListing} from '@/src/types/api';
 import type {
   Department,
   ProductCondition,
@@ -23,11 +25,11 @@ export function ExplorePage() {
   const {categories, catalogVersion} = useMarketplace();
 
   const currentCategory = routeCategorySlug
-    ? productService.getCategoryBySlug(routeCategorySlug)
+    ? categories.find((c) => c.slug === routeCategorySlug)
     : undefined;
 
   const [queryInput, setQueryInput] = useState(searchParams.get('q') ?? '');
-  const debouncedQuery = useDebouncedValue(queryInput, 180);
+  const debouncedQuery = useDebouncedValue(queryInput, 220);
 
   const categorySlug =
     routeCategorySlug ?? searchParams.get('category') ?? 'all';
@@ -41,24 +43,24 @@ export function ExplorePage() {
     Number.isInteger(parsedSem) && parsedSem >= 1 && parsedSem <= 8
       ? (parsedSem as Semester)
       : 'All';
-  const academicOnly = searchParams.get('academic') === 'true';
+  const freeOnly = searchParams.get('free') === 'true';
   const minPrice = searchParams.get('min') ?? '';
   const maxPrice = searchParams.get('max') ?? '';
   const sort = (searchParams.get('sort') as SortOption) || 'newest';
-  const recentOnly = searchParams.get('recent') === 'true';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+
+  const [products, setProducts] = useState<ApiListing[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
 
   useDocumentTitle(
     currentCategory
       ? currentCategory.name
-      : academicOnly
-        ? 'Academic Materials'
+      : freeOnly
+        ? 'Free Giveaways'
         : 'Explore Marketplace'
   );
-
-  useEffect(() => {
-    const paramQ = searchParams.get('q') ?? '';
-    setQueryInput(paramQ);
-  }, [searchParams]);
 
   function updateParam(key: string, value: string | null) {
     const next = new URLSearchParams(searchParams);
@@ -67,6 +69,7 @@ export function ExplorePage() {
     } else {
       next.set(key, value);
     }
+    if (key !== 'page') next.delete('page');
     setSearchParams(next, {replace: true});
   }
 
@@ -78,43 +81,53 @@ export function ExplorePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedQuery]);
 
+  useEffect(() => {
+    const qs = new URLSearchParams();
+    if (debouncedQuery.trim()) qs.set('q', debouncedQuery.trim());
+    if (categorySlug && categorySlug !== 'all') qs.set('category', categorySlug);
+    if (condition !== 'All') qs.set('condition', condition);
+    if (department !== 'All') qs.set('department', department);
+    if (semester !== 'All') qs.set('semester', String(semester));
+    if (freeOnly) qs.set('freeOnly', 'true');
+    if (minPrice.trim()) qs.set('minPrice', minPrice.trim());
+    if (maxPrice.trim()) qs.set('maxPrice', maxPrice.trim());
+    if (sort) qs.set('sort', sort);
+    qs.set('page', String(page));
+    qs.set('limit', '18');
+
+    setLoading(true);
+    apiRequest<{
+      items: ApiListing[];
+      pagination: {total: number; totalPages: number};
+    }>(`/api/listings?${qs.toString()}`)
+      .then((res) => {
+        setProducts(res.items);
+        setTotal(res.pagination.total);
+        setTotalPages(res.pagination.totalPages);
+      })
+      .catch(() => {
+        setProducts([]);
+        setTotal(0);
+      })
+      .finally(() => setLoading(false));
+  }, [
+    debouncedQuery,
+    categorySlug,
+    condition,
+    department,
+    semester,
+    freeOnly,
+    minPrice,
+    maxPrice,
+    sort,
+    page,
+    catalogVersion,
+  ]);
+
   function handleResetFilters() {
     setQueryInput('');
     setSearchParams({}, {replace: true});
   }
-
-  const parsedMin = minPrice.trim() ? Number(minPrice) : undefined;
-  const parsedMax = maxPrice.trim() ? Number(maxPrice) : undefined;
-
-  const products = useMemo(
-    () =>
-      productService.filterAndSortProducts({
-        query: queryInput,
-        categorySlug,
-        condition,
-        department,
-        semester,
-        academicOnly,
-        minPrice: parsedMin,
-        maxPrice: parsedMax,
-        sort,
-        recentOnly,
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      queryInput,
-      categorySlug,
-      condition,
-      department,
-      semester,
-      academicOnly,
-      parsedMin,
-      parsedMax,
-      sort,
-      recentOnly,
-      catalogVersion,
-    ]
-  );
 
   const activeFilterCount = [
     queryInput.trim().length > 0,
@@ -122,38 +135,17 @@ export function ExplorePage() {
     condition !== 'All',
     department !== 'All',
     semester !== 'All',
-    academicOnly,
+    freeOnly,
     Boolean(minPrice.trim()),
     Boolean(maxPrice.trim()),
-    recentOnly,
   ].filter(Boolean).length;
 
-  if (routeCategorySlug && !currentCategory) {
-    return (
-      <section className="py-24">
-        <Container>
-          <EmptyState
-            icon={SearchX}
-            title="Category not found"
-            description="We could not find that marketplace category. Browse all active GCEM listings instead."
-            action={
-              <Link
-                to="/explore"
-                className="inline-flex min-h-[42px] items-center justify-center rounded-md bg-[#14533c] px-5 text-sm font-medium text-[#f4f1ea] hover:bg-[#0e3e2d]"
-              >
-                Back to Explore
-              </Link>
-            }
-          />
-        </Container>
-      </section>
-    );
-  }
-
   return (
-    <section className="bg-[#f6f8f4] py-12 sm:py-16">
+    <>
+      <MarketplaceSubnav />
+      <section className="bg-[#f6f8f4] py-10 sm:py-12">
       <Container>
-        <div className="mb-10 border-b border-[#ded9ce] pb-8">
+        <div className="mb-8 border-b border-[#ded9ce] pb-8">
           <div className="flex items-center gap-2 text-xs text-[#5d6662]">
             <Link to="/" className="hover:text-[#0e1a16] hover:underline">
               Home
@@ -180,6 +172,10 @@ export function ExplorePage() {
               >
                 {currentCategory ? (
                   currentCategory.name
+                ) : freeOnly ? (
+                  <>
+                    Campus <em className="font-normal italic text-[#14533c]">giveaways</em>
+                  </>
                 ) : (
                   <>
                     Explore the <em className="font-normal italic text-[#14533c]">market</em>
@@ -189,19 +185,33 @@ export function ExplorePage() {
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#515b57] sm:text-base">
                 {currentCategory
                   ? currentCategory.description
-                  : 'Curated second-hand items posted by GCEM students. Listings past their 30-day cycle automatically rotate off the active catalogue.'}
+                  : 'Live listings posted by GCEM students for direct campus pickup.'}
               </p>
             </div>
 
-            {currentCategory && (
-              <Link
-                to="/explore"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#14533c] whitespace-nowrap shrink-0 underline underline-offset-4 hover:text-[#0e1a16]"
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => updateParam('free', freeOnly ? null : 'true')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                  freeOnly
+                    ? 'bg-[#a3e635] text-[#07110d]'
+                    : 'border border-[#0b1812]/15 bg-white text-[#0b1812] hover:bg-[#eef4ea]'
+                }`}
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>All categories</span>
-              </Link>
-            )}
+                <Gift className="h-3.5 w-3.5" />
+                Free Giveaways Only
+              </button>
+              {currentCategory && (
+                <Link
+                  to="/explore"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-[#14533c] underline underline-offset-4 hover:text-[#0e1a16]"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>All categories</span>
+                </Link>
+              )}
+            </div>
           </div>
         </div>
 
@@ -218,10 +228,8 @@ export function ExplorePage() {
           onSemesterChange={(value) =>
             updateParam('sem', value === 'All' ? null : String(value))
           }
-          academicOnly={academicOnly}
-          onAcademicOnlyChange={(value) =>
-            updateParam('academic', value ? 'true' : null)
-          }
+          academicOnly={false}
+          onAcademicOnlyChange={() => {}}
           minPrice={minPrice}
           maxPrice={maxPrice}
           onMinPriceChange={(value) => updateParam('min', value || null)}
@@ -230,34 +238,76 @@ export function ExplorePage() {
           onSortChange={(value) =>
             updateParam('sort', value === 'newest' ? null : value)
           }
-          recentOnly={recentOnly}
-          onRecentOnlyChange={(value) => updateParam('recent', value ? 'true' : null)}
+          recentOnly={false}
+          onRecentOnlyChange={() => {}}
           categories={categories}
           hideCategorySelect={Boolean(routeCategorySlug)}
           activeFilterCount={activeFilterCount}
           onResetFilters={handleResetFilters}
-          resultCount={products.length}
+          resultCount={total}
         />
 
         <div className="mt-9">
-          {products.length > 0 ? (
+          {loading ? (
             <div className="grid grid-cols-1 gap-x-7 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <div
+                  key={n}
+                  className="h-80 animate-pulse rounded-2xl border border-[#e2e7e0] bg-white"
+                />
               ))}
             </div>
+          ) : products.length > 0 ? (
+            <>
+              <div className="grid grid-cols-1 gap-x-7 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+                {products.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+
+              {totalPages > 1 && (
+                <div className="mt-12 flex items-center justify-center gap-3">
+                  <Button
+                    variant="outline"
+                    disabled={page <= 1}
+                    onClick={() => updateParam('page', String(page - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <span className="font-mono text-xs text-[#4a5d53]">
+                    Page {page} of {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    disabled={page >= totalPages}
+                    onClick={() => updateParam('page', String(page + 1))}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
+            </>
           ) : (
             <EmptyState
               icon={SearchX}
               title="No matching listings"
-              description="Try adjusting your INR range, selecting another category, or clearing search terms to discover more active items."
+              description="Try adjusting your filters or post what you need on the Wanted Request Board."
               action={
-                <Button onClick={handleResetFilters}>Clear all filters</Button>
+                <div className="flex flex-wrap justify-center gap-3">
+                  <Button onClick={handleResetFilters}>Clear all filters</Button>
+                  <Link
+                    to="/requests"
+                    className="inline-flex min-h-[42px] items-center justify-center rounded-md border border-[#14533c] px-4 text-sm font-medium text-[#14533c] hover:bg-[#eef5ec]"
+                  >
+                    Post a Wanted Request
+                  </Link>
+                </div>
               }
             />
           )}
         </div>
       </Container>
     </section>
+    </>
   );
 }

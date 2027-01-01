@@ -1,25 +1,25 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {
   Bell,
   CheckCheck,
-  Clock,
-  CreditCard,
-  Megaphone,
+  ClipboardList,
+  Handshake,
   MessageSquare,
 } from 'lucide-react';
 import {useAuth} from '@/src/context/AuthContext';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 import {useDocumentTitle} from '@/src/hooks/useDocumentTitle';
-import {notificationService} from '@/src/services/notificationService';
-import type {NotificationType} from '@/src/types/marketplace';
+import {apiRequest} from '@/src/services/apiClient';
+import type {ApiNotification} from '@/src/types/api';
 import {formatRelativeDate} from '@/src/utils/format';
 
-function getIcon(type: NotificationType) {
-  if (type === 'message' || type === 'enquiry') return MessageSquare;
-  if (type === 'payment_update') return CreditCard;
-  if (type === 'expiry_reminder' || type === 'listing_expired') return Clock;
-  if (type === 'admin_announcement') return Megaphone;
+function getIcon(type: string) {
+  if (type === 'message') return MessageSquare;
+  if (type === 'request_response') return ClipboardList;
+  if (type.startsWith('offer_') || type.includes('transaction') || type.includes('reservation')) {
+    return Handshake;
+  }
   return Bell;
 }
 
@@ -28,22 +28,28 @@ export function NotificationsPage() {
   const {user} = useAuth();
   const {catalogVersion, refreshAll, showToast} = useMarketplace();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [items, setItems] = useState<ApiNotification[]>([]);
 
-  const items = useMemo(() => {
-    if (!user) return [];
-    const list = notificationService.getNotificationsForUser(user.id);
-    return filter === 'unread' ? list.filter((n) => !n.read) : list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, catalogVersion, filter]);
+  useEffect(() => {
+    if (!user) return;
+    apiRequest<{items: ApiNotification[]}>('/api/notifications')
+      .then((res) => setItems(res.items))
+      .catch(() => setItems([]));
+  }, [user, catalogVersion]);
 
-  const handleMarkRead = (id: string) => {
-    notificationService.markRead(id);
+  const filtered = filter === 'unread' ? items.filter((n) => !n.read) : items;
+
+  const handleMarkRead = async (id: string) => {
+    await apiRequest(`/api/notifications/${id}/read`, {method: 'POST'}).catch(
+      () => {}
+    );
     refreshAll();
   };
 
-  const handleMarkAll = () => {
-    if (!user) return;
-    notificationService.markAllRead(user.id);
+  const handleMarkAll = async () => {
+    await apiRequest('/api/notifications/read-all', {method: 'POST'}).catch(
+      () => {}
+    );
     refreshAll();
     showToast('All notifications marked read.');
   };
@@ -56,15 +62,15 @@ export function NotificationsPage() {
             Notifications
           </h1>
           <p className="mt-1 text-sm text-[#5b6e64]">
-            Messages, payment updates, 25-day expiry reminders, and campus
-            announcements.
+            Real-time messages, offers, reservations, and wanted request
+            responses.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={handleMarkAll}
-          className="inline-flex items-center justify-center gap-2 rounded-full border border-[#0b1812]/15 bg-white px-4 py-2 text-xs font-semibold text-[#0b1812] hover:bg-[#f2f6ef]"
+          onClick={() => void handleMarkAll()}
+          className="inline-flex items-center justify-center gap-2 rounded-full border border-[#0b1812]/15 bg-white px-4 py-2 text-xs font-semibold text-[#0b1812] hover:bg-[#f2f6ef] cursor-pointer"
         >
           <CheckCheck className="h-4 w-4" />
           Mark All Read
@@ -77,7 +83,7 @@ export function NotificationsPage() {
             key={tab}
             type="button"
             onClick={() => setFilter(tab)}
-            className={`rounded-full px-4 py-2 text-xs font-semibold capitalize transition ${
+            className={`rounded-full px-4 py-2 text-xs font-semibold capitalize transition cursor-pointer ${
               filter === tab
                 ? 'bg-[#0b1812] text-white'
                 : 'border border-[#0b1812]/12 bg-white text-[#4c5e54]'
@@ -89,7 +95,7 @@ export function NotificationsPage() {
       </div>
 
       <div className="space-y-3">
-        {items.length === 0 ? (
+        {filtered.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[#0b1812]/15 bg-white p-14 text-center">
             <Bell className="mx-auto h-8 w-8 text-[#9cb0a5]" />
             <p className="mt-3 font-display text-base font-bold text-[#0b1812]">
@@ -100,7 +106,7 @@ export function NotificationsPage() {
             </p>
           </div>
         ) : (
-          items.map((n) => {
+          filtered.map((n) => {
             const Icon = getIcon(n.type);
             return (
               <div
@@ -127,7 +133,7 @@ export function NotificationsPage() {
                   {n.link && (
                     <Link
                       to={n.link}
-                      onClick={() => handleMarkRead(n.id)}
+                      onClick={() => void handleMarkRead(n.id)}
                       className="rounded-full bg-[#0b1812] px-3.5 py-1.5 text-xs font-semibold text-white"
                     >
                       Open
@@ -136,8 +142,8 @@ export function NotificationsPage() {
                   {!n.read && (
                     <button
                       type="button"
-                      onClick={() => handleMarkRead(n.id)}
-                      className="rounded-full border border-[#0b1812]/15 bg-white px-3 py-1.5 text-xs font-semibold text-[#0b1812]"
+                      onClick={() => void handleMarkRead(n.id)}
+                      className="rounded-full border border-[#0b1812]/15 bg-white px-3 py-1.5 text-xs font-semibold text-[#0b1812] cursor-pointer"
                     >
                       Mark Read
                     </button>
