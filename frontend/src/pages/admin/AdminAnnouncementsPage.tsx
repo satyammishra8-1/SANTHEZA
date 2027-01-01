@@ -1,15 +1,13 @@
-import {useMemo, useState, type FormEvent} from 'react';
+import {useEffect, useState, type FormEvent} from 'react';
 import {Megaphone, Pin, PlusCircle, Power, Trash2} from 'lucide-react';
-import {useAuth} from '@/src/context/AuthContext';
+import {Modal} from '@/src/components/ui/Modal';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 import {useDocumentTitle} from '@/src/hooks/useDocumentTitle';
-import {Modal} from '@/src/components/ui/Modal';
-import {adminService} from '@/src/services/adminService';
-import {announcementService} from '@/src/services/announcementService';
-import type {Announcement} from '@/src/types/marketplace';
+import {ApiError, apiRequest} from '@/src/services/apiClient';
+import type {ApiAnnouncement} from '@/src/types/api';
 import {formatRelativeDate} from '@/src/utils/format';
 
-const CATEGORIES: Announcement['category'][] = [
+const CATEGORIES: ApiAnnouncement['category'][] = [
   'Notice',
   'Exam Week',
   'Safety',
@@ -18,72 +16,61 @@ const CATEGORIES: Announcement['category'][] = [
 
 export function AdminAnnouncementsPage() {
   useDocumentTitle('Campus Announcements — Santheza Admin');
-  const {user: admin} = useAuth();
   const {catalogVersion, refreshAll, showToast} = useMarketplace();
-
+  const [announcements, setAnnouncements] = useState<ApiAnnouncement[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [category, setCategory] = useState<Announcement['category']>('Notice');
+  const [category, setCategory] =
+    useState<ApiAnnouncement['category']>('Notice');
   const [pinned, setPinned] = useState(false);
   const [error, setError] = useState('');
 
-  const announcements = useMemo(() => {
-    void catalogVersion;
-    return announcementService.getAllAnnouncements();
+  useEffect(() => {
+    apiRequest<{announcements: ApiAnnouncement[]}>('/api/admin/announcements')
+      .then((res) => setAnnouncements(res.announcements))
+      .catch(() => setAnnouncements([]));
   }, [catalogVersion]);
 
-  const handleCreate = (e: FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (!admin) return;
     setError('');
-    const res = announcementService.createAnnouncement({
-      title,
-      body,
-      category,
-      pinned,
-      publishedBy: admin.name,
-    });
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      await apiRequest('/api/admin/announcements', {
+        method: 'POST',
+        body: JSON.stringify({title, body, category, pinned}),
+      });
+      setTitle('');
+      setBody('');
+      setCategory('Notice');
+      setPinned(false);
+      setModalOpen(false);
+      refreshAll();
+      showToast('Announcement published.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to publish.');
     }
-    adminService.logAction(admin, {
-      action: 'Published Announcement',
-      targetType: 'announcement',
-      targetLabel: res.announcement.title,
-      details: `${category}${pinned ? ' (pinned)' : ''} notice published to GCEM homepage.`,
+  };
+
+  const handleToggleActive = async (item: ApiAnnouncement) => {
+    await apiRequest(`/api/admin/announcements/${item.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({active: !item.active}),
     });
-    setTitle('');
-    setBody('');
-    setCategory('Notice');
-    setPinned(false);
-    setModalOpen(false);
     refreshAll();
-    showToast('Announcement published.');
   };
 
-  const handleToggleActive = (item: Announcement) => {
-    if (!admin) return;
-    announcementService.updateAnnouncement(item.id, {active: !item.active});
+  const handleTogglePin = async (item: ApiAnnouncement) => {
+    await apiRequest(`/api/admin/announcements/${item.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({pinned: !item.pinned}),
+    });
     refreshAll();
-    showToast(item.active ? 'Announcement hidden.' : 'Announcement published.');
   };
 
-  const handleTogglePin = (item: Announcement) => {
-    announcementService.updateAnnouncement(item.id, {pinned: !item.pinned});
-    refreshAll();
-    showToast(item.pinned ? 'Unpinned.' : 'Pinned to top.');
-  };
-
-  const handleDelete = (item: Announcement) => {
-    if (!admin) return;
-    announcementService.deleteAnnouncement(item.id);
-    adminService.logAction(admin, {
-      action: 'Deleted Announcement',
-      targetType: 'announcement',
-      targetLabel: item.title,
-      details: 'Removed campus announcement.',
+  const handleDelete = async (item: ApiAnnouncement) => {
+    await apiRequest(`/api/admin/announcements/${item.id}`, {
+      method: 'DELETE',
     });
     refreshAll();
     showToast('Announcement deleted.');
@@ -97,8 +84,7 @@ export function AdminAnnouncementsPage() {
             College Announcements
           </h1>
           <p className="mt-1 text-sm text-[#5b6e64]">
-            Publish official GCEM notices for exam exchange weeks, campus safety,
-            and project component drives.
+            Publish official GCEM notices for exam weeks and campus safety.
           </p>
         </div>
 
@@ -108,7 +94,7 @@ export function AdminAnnouncementsPage() {
             setError('');
             setModalOpen(true);
           }}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0b1812] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#19382a]"
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0b1812] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#19382a] cursor-pointer"
         >
           <PlusCircle className="h-4 w-4 text-[#a3e635]" />
           New Announcement
@@ -169,23 +155,23 @@ export function AdminAnnouncementsPage() {
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleTogglePin(item)}
-                    className="rounded-full border border-[#0b1812]/15 px-3 py-1.5 text-xs font-semibold text-[#0b1812] hover:bg-[#f2f6ef]"
+                    onClick={() => void handleTogglePin(item)}
+                    className="rounded-full border border-[#0b1812]/15 px-3 py-1.5 text-xs font-semibold text-[#0b1812] hover:bg-[#f2f6ef] cursor-pointer"
                   >
                     {item.pinned ? 'Unpin' : 'Pin'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleToggleActive(item)}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#0b1812]/15 px-3 py-1.5 text-xs font-semibold text-[#4c5e54] hover:bg-[#f2f6ef]"
+                    onClick={() => void handleToggleActive(item)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#0b1812]/15 px-3 py-1.5 text-xs font-semibold text-[#4c5e54] hover:bg-[#f2f6ef] cursor-pointer"
                   >
                     <Power className="h-3.5 w-3.5" />
                     {item.active ? 'Hide' : 'Show'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(item)}
-                    className="rounded-full border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                    onClick={() => void handleDelete(item)}
+                    className="rounded-full border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
                     aria-label="Delete announcement"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -214,9 +200,9 @@ export function AdminAnnouncementsPage() {
             </label>
             <input
               type="text"
+              required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Finals Week Textbook Swap Now Open"
               className="w-full rounded-xl border border-[#0b1812]/15 bg-[#fafcfa] px-3.5 py-2.5 text-sm outline-none focus:border-[#0b1812]"
             />
           </div>
@@ -226,16 +212,18 @@ export function AdminAnnouncementsPage() {
             </label>
             <textarea
               rows={3}
+              required
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Keep notices concise and helpful for GCEM students."
               className="w-full rounded-xl border border-[#0b1812]/15 bg-[#fafcfa] px-3.5 py-2.5 text-sm outline-none focus:border-[#0b1812]"
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <select
               value={category}
-              onChange={(e) => setCategory(e.target.value as Announcement['category'])}
+              onChange={(e) =>
+                setCategory(e.target.value as ApiAnnouncement['category'])
+              }
               className="rounded-xl border border-[#0b1812]/15 bg-[#fafcfa] px-3.5 py-2 text-sm outline-none focus:border-[#0b1812]"
             >
               {CATEGORIES.map((cat) => (

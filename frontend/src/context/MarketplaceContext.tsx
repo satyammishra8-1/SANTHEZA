@@ -2,75 +2,43 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
 import {useAuth} from '@/src/context/AuthContext';
-import {interactionService} from '@/src/services/interactionService';
-import {messagingService} from '@/src/services/messagingService';
-import {notificationService} from '@/src/services/notificationService';
-import {productService} from '@/src/services/productService';
-import {wishlistService} from '@/src/services/wishlistService';
+import {ApiError, apiRequest} from '@/src/services/apiClient';
+import {connectSocket, disconnectSocket} from '@/src/services/socketClient';
 import type {
-  Category,
-  EnquiryDraft,
-  ListingReport,
-  PaymentMethod,
-  Product,
-  ProductCondition,
-  ReportReason,
-} from '@/src/types/marketplace';
+  ApiCategory,
+  ApiConversation,
+  ApiListing,
+  ApiNotification,
+} from '@/src/types/api';
 
 interface ToastState {
   id: number;
   message: string;
 }
 
-interface NewListingInput {
-  title: string;
-  categorySlug: string;
-  priceInr: number;
-  condition: ProductCondition;
-  description: string;
-  pickupPoint: string;
-  preferredPayments: PaymentMethod[];
-  negotiable: boolean;
-  imageDataUrl?: string;
-  images?: string[];
-}
-
 interface MarketplaceContextValue {
-  categories: Category[];
+  categories: ApiCategory[];
   catalogVersion: number;
   refreshAll: () => void;
   wishlistIds: string[];
-  wishlistProducts: Product[];
+  wishlistProducts: ApiListing[];
   isWishlisted: (productId: string) => boolean;
-  toggleWishlist: (productId: string, title?: string) => void;
-  publishListing: (input: NewListingInput) => Product;
-  isListItemOpen: boolean;
-  openListItemModal: () => void;
-  closeListItemModal: () => void;
-  submitEnquiry: (payload: {
-    productId: string;
-    productTitle: string;
-    buyerName: string;
-    buyerContact: string;
-    message: string;
-    preferredPayment: PaymentMethod;
-  }) => EnquiryDraft;
+  toggleWishlist: (productId: string, title?: string) => Promise<void>;
   submitReport: (payload: {
-    productId: string;
-    productTitle: string;
-    reason: ReportReason;
+    targetType: 'listing' | 'user' | 'request';
+    targetId: string;
+    targetLabel: string;
+    reason: string;
     details: string;
-    targetType?: 'listing' | 'user';
-    reportedUserId?: string;
-  }) => ListingReport;
+  }) => Promise<boolean>;
   unreadMessagesCount: number;
   unreadNotificationsCount: number;
-  enquiryCount: number;
   toast: ToastState | null;
   dismissToast: () => void;
   showToast: (message: string) => void;
@@ -79,70 +47,91 @@ interface MarketplaceContextValue {
 const MarketplaceContext = createContext<MarketplaceContextValue | null>(null);
 
 export function MarketplaceProvider({children}: {children: ReactNode}) {
-  const {user, isVerifiedStudent} = useAuth();
+  const {user, isAuthenticated} = useAuth();
   const [catalogVersion, setCatalogVersion] = useState(0);
-  const [isListItemOpen, setIsListItemOpen] = useState(false);
-  const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
-    wishlistService.getIds()
-  );
-  const [enquiryCount, setEnquiryCount] = useState<number>(
-    () => interactionService.getEnquiries().length
-  );
+  const [categories, setCategories] = useState<ApiCategory[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [wishlistProducts, setWishlistProducts] = useState<ApiListing[]>([]);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const refreshAll = useCallback(() => {
     setCatalogVersion((v) => v + 1);
   }, []);
 
-  const categories = useMemo(
-    () => productService.getCategories(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [catalogVersion]
-  );
-
   const showToast = useCallback((message: string) => {
     const id = Date.now();
     setToast({id, message});
     window.setTimeout(() => {
       setToast((prev) => (prev?.id === id ? null : prev));
-    }, 3000);
+    }, 3200);
   }, []);
 
   const dismissToast = useCallback(() => setToast(null), []);
 
-  const openListItemModal = useCallback(() => {
-    if (!user) {
-      showToast('Sign in as a verified student to list an item.');
-      return;
-    }
-    if (user.role === 'admin') {
-      showToast('Switch to a student account to create marketplace listings.');
-      return;
-    }
-    if (!isVerifiedStudent) {
-      showToast('Your student verification is pending before publishing.');
-      return;
-    }
-    setIsListItemOpen(true);
-  }, [user, isVerifiedStudent, showToast]);
+  useEffect(() => {
+    apiRequest<{categories: ApiCategory[]}>('/api/categories')
+      .then((res) => setCategories(res.categories))
+      .catch(() => {});
+  }, [catalogVersion]);
 
-  const closeListItemModal = useCallback(() => setIsListItemOpen(false), []);
+  useEffect(() => {
+    if (!isAuthenticated || !user) {
+      setWishlistIds([]);
+      setWishlistProducts([]);
+      setUnreadMessagesCount(0);
+      setUnreadNotificationsCount(0);
+      disconnectSocket();
+      return;
+    }
 
-  const publishListing = useCallback(
-    (input: NewListingInput) => {
-      if (!user || !isVerifiedStudent) {
-        throw new Error('Only verified GCEM students can publish listings.');
-      }
-      const created = productService.createListing({
-        ...input,
-        sellerId: user.id,
-      });
+    apiRequest<{ids: string[]; items: ApiListing[]}>('/api/wishlist')
+      .then((res) => {
+        setWishlistIds(res.ids);
+        setWishlistProducts(res.items);
+      })
+      .catch(() => {});
+
+    apiRequest<{conversations: ApiConversation[]}>('/api/messages/conversations')
+      .then((res) => {
+        const total = res.conversations.reduce(
+          (sum, c) => sum + c.unreadCount,
+          0
+        );
+        setUnreadMessagesCount(total);
+      })
+      .catch(() => {});
+
+    apiRequest<{unreadCount: number; items: ApiNotification[]}>(
+      '/api/notifications'
+    )
+      .then((res) => setUnreadNotificationsCount(res.unreadCount))
+      .catch(() => {});
+  }, [isAuthenticated, user, catalogVersion]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+    const socket = connectSocket();
+
+    const handleNewMessage = () => {
       setCatalogVersion((v) => v + 1);
-      showToast(`"${created.title}" is now live on campus.`);
-      return created;
-    },
-    [user, isVerifiedStudent, showToast]
-  );
+    };
+    const handleNewNotification = (notif: ApiNotification) => {
+      setCatalogVersion((v) => v + 1);
+      if (notif?.title) {
+        showToast(notif.title);
+      }
+    };
+
+    socket.on('message:new', handleNewMessage);
+    socket.on('notification:new', handleNewNotification);
+
+    return () => {
+      socket.off('message:new', handleNewMessage);
+      socket.off('notification:new', handleNewNotification);
+    };
+  }, [isAuthenticated, user, showToast]);
 
   const isWishlisted = useCallback(
     (productId: string) => wishlistIds.includes(productId),
@@ -150,77 +139,64 @@ export function MarketplaceProvider({children}: {children: ReactNode}) {
   );
 
   const toggleWishlist = useCallback(
-    (productId: string, title?: string) => {
-      const {ids, added} = wishlistService.toggle(productId);
-      setWishlistIds(ids);
-      const label = title ? `"${title}"` : 'Item';
-      showToast(
-        added ? `${label} saved to wishlist.` : `${label} removed from wishlist.`
-      );
+    async (productId: string, title?: string) => {
+      if (!isAuthenticated) {
+        showToast('Sign in to save items to your wishlist.');
+        return;
+      }
+      try {
+        const res = await apiRequest<{added: boolean; ids: string[]}>(
+          '/api/wishlist/toggle',
+          {
+            method: 'POST',
+            body: JSON.stringify({listingId: productId}),
+          }
+        );
+        setWishlistIds(res.ids);
+        setCatalogVersion((v) => v + 1);
+        const label = title ? `"${title}"` : 'Item';
+        showToast(
+          res.added
+            ? `${label} saved to wishlist.`
+            : `${label} removed from wishlist.`
+        );
+      } catch (err) {
+        showToast(
+          err instanceof ApiError ? err.message : 'Could not update wishlist.'
+        );
+      }
     },
-    [showToast]
-  );
-
-  const wishlistProducts = useMemo(() => {
-    const activeMap = new Map(
-      productService.getActiveProducts().map((item) => [item.id, item])
-    );
-    return wishlistIds
-      .map((id) => activeMap.get(id))
-      .filter((item): item is Product => Boolean(item));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wishlistIds, catalogVersion]);
-
-  const submitEnquiry = useCallback(
-    (payload: {
-      productId: string;
-      productTitle: string;
-      buyerName: string;
-      buyerContact: string;
-      message: string;
-      preferredPayment: PaymentMethod;
-    }) => {
-      const entry = interactionService.submitEnquiry(payload);
-      setEnquiryCount((count) => count + 1);
-      setCatalogVersion((v) => v + 1);
-      showToast('Enquiry sent and saved.');
-      return entry;
-    },
-    [showToast]
+    [isAuthenticated, showToast]
   );
 
   const submitReport = useCallback(
-    (payload: {
-      productId: string;
-      productTitle: string;
-      reason: ReportReason;
+    async (payload: {
+      targetType: 'listing' | 'user' | 'request';
+      targetId: string;
+      targetLabel: string;
+      reason: string;
       details: string;
-      targetType?: 'listing' | 'user';
-      reportedUserId?: string;
     }) => {
-      const report = interactionService.submitReport({
-        ...payload,
-        reporterId: user?.id,
-        reporterName: user?.name ?? 'Campus Visitor',
-      });
-      setCatalogVersion((v) => v + 1);
-      showToast('Report submitted for moderation review.');
-      return report;
+      if (!isAuthenticated) {
+        showToast('Please sign in to submit a report.');
+        return false;
+      }
+      try {
+        await apiRequest('/api/reports', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        showToast('Report submitted for moderation review.');
+        return true;
+      } catch (err) {
+        showToast(
+          err instanceof ApiError ? err.message : 'Failed to submit report.'
+        );
+        return false;
+      }
     },
-    [user, showToast]
+    [isAuthenticated, showToast]
   );
-
-  const unreadMessagesCount = useMemo(() => {
-    if (!user || user.role !== 'student') return 0;
-    return messagingService.getUnreadCountForUser(user.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, catalogVersion]);
-
-  const unreadNotificationsCount = useMemo(() => {
-    if (!user) return 0;
-    return notificationService.getUnreadCount(user.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, catalogVersion]);
 
   const value = useMemo<MarketplaceContextValue>(
     () => ({
@@ -231,15 +207,9 @@ export function MarketplaceProvider({children}: {children: ReactNode}) {
       wishlistProducts,
       isWishlisted,
       toggleWishlist,
-      publishListing,
-      isListItemOpen,
-      openListItemModal,
-      closeListItemModal,
-      submitEnquiry,
       submitReport,
       unreadMessagesCount,
       unreadNotificationsCount,
-      enquiryCount,
       toast,
       dismissToast,
       showToast,
@@ -252,15 +222,9 @@ export function MarketplaceProvider({children}: {children: ReactNode}) {
       wishlistProducts,
       isWishlisted,
       toggleWishlist,
-      publishListing,
-      isListItemOpen,
-      openListItemModal,
-      closeListItemModal,
-      submitEnquiry,
       submitReport,
       unreadMessagesCount,
       unreadNotificationsCount,
-      enquiryCount,
       toast,
       dismissToast,
       showToast,

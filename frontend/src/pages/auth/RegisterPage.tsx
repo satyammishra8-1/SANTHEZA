@@ -1,97 +1,42 @@
-import {useState, type ChangeEvent, type FormEvent} from 'react';
-import {Link, useNavigate} from 'react-router-dom';
+import {useState, type FormEvent} from 'react';
+import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
   Eye,
   EyeOff,
-  FileImage,
+  Lock,
+  Mail,
   ShieldCheck,
-  X,
+  User,
 } from 'lucide-react';
-import {MAX_IMAGE_SIZE_BYTES} from '@/src/config/constants';
 import {useAuth} from '@/src/context/AuthContext';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 import {useDocumentTitle} from '@/src/hooks/useDocumentTitle';
 
-const DEPARTMENTS = [
-  'Computer Science & Engineering',
-  'Information Science & Engineering',
-  'Electronics & Communication',
-  'Mechanical Engineering',
-  'Civil Engineering',
-  'Artificial Intelligence & ML',
-];
-
-const YEARS = [
-  '1st Semester',
-  '2nd Semester',
-  '3rd Semester',
-  '4th Semester',
-  '5th Semester',
-  '6th Semester',
-  '7th Semester',
-  '8th Semester',
-];
-
 export function RegisterPage() {
-  useDocumentTitle('Create Student Account — Santheza');
+  useDocumentTitle('Create Account — Santheza');
   const {register} = useAuth();
   const {showToast, refreshAll} = useMarketplace();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [name, setName] = useState('');
-  const [usn, setUsn] = useState('');
-  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [department, setDepartment] = useState(DEPARTMENTS[0]);
-  const [year, setYear] = useState(YEARS[2]);
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const [usn, setUsn] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [collegeIdPreview, setCollegeIdPreview] = useState<string>('');
-  const [idFileName, setIdFileName] = useState<string>('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const handleIdUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setError('Please upload an image file (JPG, PNG, or WebP) for your GCEM ID.');
-      return;
-    }
-    if (file.size > MAX_IMAGE_SIZE_BYTES) {
-      setError('College ID image must be under 2 MB.');
-      return;
-    }
-    setError('');
-    setIdFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setCollegeIdPreview(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
+  const from = (location.state as {from?: string} | null)?.from ?? '/dashboard';
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
 
-    const cleanUsn = usn.trim().toUpperCase();
     if (name.trim().length < 2) {
-      setError('Please enter your full name.');
-      return;
-    }
-    if (!/^[1-4][A-Z]{2}\d{2}[A-Z]{2}\d{3}$/.test(cleanUsn)) {
-      setError(
-        'Enter a valid VTU/GCEM USN format (for example: 1GD23CS042).'
-      );
-      return;
-    }
-    if (!/^\d{10}$/.test(phone.trim())) {
-      setError('Please enter a valid 10-digit mobile number.');
+      setError('Please enter your full name (at least 2 characters).');
       return;
     }
     if (!email.includes('@')) {
@@ -102,21 +47,15 @@ export function RegisterPage() {
       setError('Password must be at least 8 characters long.');
       return;
     }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
 
-    const res = register({
-      name,
-      usn: cleanUsn,
-      phone,
-      email,
-      department,
-      year,
+    setSubmitting(true);
+    const res = await register({
+      name: name.trim(),
+      email: email.trim(),
       password,
-      collegeIdPreview: collegeIdPreview || undefined,
+      usn: usn.trim() ? usn.trim().toUpperCase() : undefined,
     });
+    setSubmitting(false);
 
     if (!res.ok) {
       setError(res.error);
@@ -124,24 +63,23 @@ export function RegisterPage() {
     }
 
     refreshAll();
-    showToast('Account created! Verify your email OTP next.');
-    navigate('/verify-email', {replace: true});
+    showToast(`Welcome to Santheza, ${res.user.name.split(' ')[0]}!`);
+    navigate(from.startsWith('/admin') ? '/dashboard' : from, {replace: true});
   };
 
   return (
-    <div className="hero-atmosphere min-h-[calc(100vh-4.5rem)] py-12 text-white">
-      <div className="mx-auto max-w-2xl px-4 sm:px-6">
-        <div className="mb-8 text-center">
+    <div className="hero-atmosphere min-h-[calc(100vh-4.5rem)] py-12 text-white lg:py-16">
+      <div className="mx-auto max-w-md px-4 sm:px-6">
+        <div className="mb-7 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#a3e635]/30 bg-[#0d2219] px-3.5 py-1.5 text-xs font-medium text-[#d4f59a]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#a3e635]" />
-            One Account · Buy & Sell on Campus
+            Quick Campus Sign Up
           </div>
           <h1 className="mt-4 font-display text-3xl font-bold tracking-tight sm:text-4xl">
             Join <span className="text-[#a3e635]">Santheza</span>
           </h1>
           <p className="mt-2 text-sm text-[#a6bbb0]">
-            Every GCEM student gets one unified account for browsing, messaging,
-            and selling. Admin accounts are provisioned separately.
+            Start buying, selling, and posting requests at GCEM in seconds.
           </p>
         </div>
 
@@ -154,202 +92,112 @@ export function RegisterPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                  Full Name *
-                </label>
+            <div>
+              <label
+                htmlFor="reg-name"
+                className="mb-1.5 block text-xs font-medium text-[#c5d7cd]"
+              >
+                Full Name *
+              </label>
+              <div className="relative">
+                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c998a]" />
                 <input
+                  id="reg-name"
                   type="text"
+                  required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Aditya Verma"
-                  className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 text-sm text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                  GCEM / VTU USN *
-                </label>
-                <input
-                  type="text"
-                  value={usn}
-                  onChange={(e) => setUsn(e.target.value.toUpperCase())}
-                  placeholder="1GD23CS042"
-                  className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 font-mono text-sm uppercase text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                  Department
-                </label>
-                <select
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#a3e635]"
-                >
-                  {DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                  Current Semester
-                </label>
-                <select
-                  value={year}
-                  onChange={(e) => setYear(e.target.value)}
-                  className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#a3e635]"
-                >
-                  {YEARS.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                  Phone Number *
-                </label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="10-digit number"
-                  className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 text-sm text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                  Email Address *
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@gcem.demo"
-                  className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 text-sm text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                  Password *
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min. 8 characters"
-                    className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 pr-10 text-sm text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7c998a] hover:text-white"
-                    aria-label="Toggle password visibility"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                  Confirm Password *
-                </label>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
-                  className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 text-sm text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
+                  className="w-full rounded-xl border border-white/12 bg-[#07120d] py-3 pl-10 pr-4 text-sm text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#c5d7cd]">
-                GCEM College ID Photo (recommended for faster approval)
+              <label
+                htmlFor="reg-email"
+                className="mb-1.5 block text-xs font-medium text-[#c5d7cd]"
+              >
+                Email Address *
               </label>
-              {collegeIdPreview ? (
-                <div className="flex items-center gap-4 rounded-2xl border border-[#a3e635]/30 bg-[#0d2219] p-3">
-                  <img
-                    src={collegeIdPreview}
-                    alt="Uploaded college ID preview"
-                    className="h-16 w-24 rounded-lg object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-white">
-                      {idFileName || 'College ID preview'}
-                    </p>
-                    <p className="text-xs text-[#a3e635]">
-                      Stored locally in demo browser storage
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCollegeIdPreview('');
-                      setIdFileName('');
-                    }}
-                    className="rounded-lg p-1.5 text-[#9db6a7] hover:bg-white/10 hover:text-white"
-                    aria-label="Remove ID preview"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ) : (
-                <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-[#07120d] px-4 py-6 text-center transition hover:border-[#a3e635]/60">
-                  <FileImage className="h-6 w-6 text-[#a3e635]" />
-                  <span className="text-sm font-medium text-white">
-                    Upload College ID preview
-                  </span>
-                  <span className="text-xs text-[#7c998a]">
-                    JPG, PNG or WebP · Max 2 MB · Demo preview only
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleIdUpload}
-                    className="sr-only"
-                  />
-                </label>
-              )}
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c998a]" />
+                <input
+                  id="reg-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full rounded-xl border border-white/12 bg-[#07120d] py-3 pl-10 pr-4 text-sm text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-password"
+                className="mb-1.5 block text-xs font-medium text-[#c5d7cd]"
+              >
+                Password *
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c998a]" />
+                <input
+                  id="reg-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Min. 8 characters"
+                  className="w-full rounded-xl border border-white/12 bg-[#07120d] py-3 pl-10 pr-11 text-sm text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7c998a] hover:text-white"
+                  aria-label="Toggle password visibility"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-usn"
+                className="mb-1.5 block text-xs font-medium text-[#c5d7cd]"
+              >
+                USN <span className="text-[#7c998a]">(optional · kept private)</span>
+              </label>
+              <input
+                id="reg-usn"
+                type="text"
+                value={usn}
+                onChange={(e) => setUsn(e.target.value.toUpperCase())}
+                placeholder="e.g. 1GD23CS042"
+                className="w-full rounded-xl border border-white/12 bg-[#07120d] px-3.5 py-2.5 font-mono text-sm uppercase text-white placeholder-[#5b7467] outline-none focus:border-[#a3e635]"
+              />
             </div>
 
             <button
               type="submit"
-              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#a3e635] px-5 py-3 text-sm font-bold text-[#07110d] transition hover:bg-[#b5ee55]"
+              disabled={submitting}
+              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#a3e635] px-5 py-3 text-sm font-bold text-[#07110d] transition hover:bg-[#b5ee55] disabled:opacity-60 cursor-pointer"
             >
-              Create Account & Continue
+              {submitting ? 'Creating account...' : 'Create Account'}
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 
-          <p className="mt-5 text-center text-xs text-[#7c998a]">
-            New accounts start as <strong className="text-[#c5d7cd]">Pending Verification</strong>.
-            You can test approving them by signing into the Demo Admin Console.
-          </p>
-
-          <div className="mt-5 border-t border-white/10 pt-5 text-center text-sm text-[#9db6a7]">
-            Already registered?{' '}
+          <div className="mt-6 border-t border-white/10 pt-5 text-center text-sm text-[#9db6a7]">
+            Already have an account?{' '}
             <Link
               to="/login"
               className="font-semibold text-[#a3e635] hover:underline"

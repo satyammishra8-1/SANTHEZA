@@ -2,8 +2,8 @@ import {useState} from 'react';
 import {Link, NavLink, Outlet, useNavigate} from 'react-router-dom';
 import {
   Bell,
-  Clock,
-  CreditCard,
+  ClipboardList,
+  Handshake,
   Heart,
   LayoutDashboard,
   LogOut,
@@ -11,7 +11,6 @@ import {
   MessageSquare,
   Package,
   PlusCircle,
-  ShieldCheck,
   Store,
   User,
   X,
@@ -20,7 +19,7 @@ import {useAuth} from '@/src/context/AuthContext';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 
 export function DashboardLayout() {
-  const {user, logout, isVerifiedStudent} = useAuth();
+  const {user, logout} = useAuth();
   const {unreadMessagesCount, unreadNotificationsCount, wishlistIds, showToast} =
     useMarketplace();
   const navigate = useNavigate();
@@ -36,7 +35,8 @@ export function DashboardLayout() {
       icon: MessageSquare,
       badge: unreadMessagesCount,
     },
-    {to: '/dashboard/payments', label: 'Payments', icon: CreditCard},
+    {to: '/dashboard/payments', label: 'Offers & Handovers', icon: Handshake},
+    {to: '/requests', label: 'Wanted Board', icon: ClipboardList},
     {
       to: '/wishlist',
       label: 'Saved Items',
@@ -49,11 +49,11 @@ export function DashboardLayout() {
       icon: Bell,
       badge: unreadNotificationsCount,
     },
-    {to: '/dashboard/profile', label: 'Profile', icon: User},
+    {to: '/dashboard/profile', label: 'Profile & Privacy', icon: User},
   ];
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     showToast('Signed out.');
     navigate('/');
   };
@@ -87,28 +87,10 @@ export function DashboardLayout() {
             <p className="truncate text-sm font-semibold text-white">
               {user?.name}
             </p>
-            <p className="truncate font-mono text-[11px] text-[#9db6a7]">
-              {user?.usn}
+            <p className="truncate text-[11px] text-[#9db6a7]">
+              {user?.department || 'GCEM Student'}
             </p>
           </div>
-        </div>
-        <div className="mt-3">
-          {isVerifiedStudent ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#a3e635]/15 px-2.5 py-1 text-[11px] font-medium text-[#b5ee55]">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Verified Student
-            </span>
-          ) : (
-            <Link
-              to="/verify-email"
-              className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-400/25"
-            >
-              <Clock className="h-3.5 w-3.5" />
-              {user?.verificationStatus === 'rejected'
-                ? 'Verification Rejected'
-                : 'Verification Pending'}
-            </Link>
-          )}
         </div>
       </div>
 
@@ -163,8 +145,8 @@ export function DashboardLayout() {
         </Link>
         <button
           type="button"
-          onClick={handleLogout}
-          className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-300 transition hover:bg-rose-500/10"
+          onClick={() => void handleLogout()}
+          className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-300 transition hover:bg-rose-500/10 cursor-pointer"
         >
           <LogOut className="h-4 w-4" />
           Sign out
@@ -175,12 +157,10 @@ export function DashboardLayout() {
 
   return (
     <div className="flex min-h-screen bg-[#f4f7f2]">
-      {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
@@ -193,7 +173,6 @@ export function DashboardLayout() {
         </div>
       )}
 
-      {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#0b1812]/10 bg-white px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">

@@ -2,26 +2,25 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
-import {authService} from '@/src/services/authService';
-import type {UserAccount} from '@/src/types/marketplace';
+import {ApiError, apiRequest} from '@/src/services/apiClient';
+import {disconnectSocket} from '@/src/services/socketClient';
+import type {ApiUser} from '@/src/types/api';
 
 interface RegisterInput {
   name: string;
-  usn: string;
-  phone: string;
   email: string;
   password: string;
-  department?: string;
-  year?: string;
-  collegeIdPreview?: string;
+  usn?: string;
 }
 
 interface AuthContextValue {
-  user: UserAccount | null;
+  user: ApiUser | null;
+  loading: boolean;
   authVersion: number;
   isAuthenticated: boolean;
   isAdmin: boolean;
@@ -31,133 +30,149 @@ interface AuthContextValue {
   login: (
     email: string,
     password: string
-  ) => {ok: true; user: UserAccount} | {ok: false; error: string};
+  ) => Promise<{ok: true; user: ApiUser} | {ok: false; error: string}>;
   register: (
     input: RegisterInput
-  ) => {ok: true; user: UserAccount} | {ok: false; error: string};
-  verifyOtp: (
-    otp: string
-  ) => {ok: true; user: UserAccount} | {ok: false; error: string};
-  logout: () => void;
-  refreshUser: () => void;
+  ) => Promise<{ok: true; user: ApiUser} | {ok: false; error: string}>;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
   updateProfile: (
     updates: Partial<
       Pick<
-        UserAccount,
+        ApiUser,
         | 'name'
-        | 'phone'
+        | 'usn'
         | 'department'
-        | 'year'
+        | 'semester'
         | 'hostelOrArea'
-        | 'upiHandleMock'
-        | 'responseNote'
-        | 'avatarUrl'
-        | 'collegeIdPreview'
+        | 'bio'
+        | 'phone'
+        | 'showPhoneInChat'
       >
     >
-  ) => UserAccount | null;
+  ) => Promise<{ok: true; user: ApiUser} | {ok: false; error: string}>;
   changePassword: (
     currentPassword: string,
     newPassword: string
-  ) => {ok: true} | {ok: false; error: string};
+  ) => Promise<{ok: true} | {ok: false; error: string}>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({children}: {children: ReactNode}) {
-  const [user, setUser] = useState<UserAccount | null>(() =>
-    authService.getCurrentUser()
-  );
+  const [user, setUser] = useState<ApiUser | null>(null);
+  const [loading, setLoading] = useState(true);
   const [authVersion, setAuthVersion] = useState(0);
 
-  const refreshUser = useCallback(() => {
-    setUser(authService.getCurrentUser());
-    setAuthVersion((v) => v + 1);
-  }, []);
-
-  const login = useCallback((email: string, password: string) => {
-    const res = authService.login(email, password);
-    if (res.ok) {
-      setUser(res.user);
+  const refreshUser = useCallback(async () => {
+    try {
+      const data = await apiRequest<{user: ApiUser | null}>('/api/auth/me');
+      setUser(data.user);
       setAuthVersion((v) => v + 1);
+    } catch {
+      setUser(null);
+    } finally {
+      setLoading(false);
     }
-    return res;
   }, []);
 
-  const register = useCallback((input: RegisterInput) => {
-    const res = authService.register(input);
-    if (res.ok) {
-      setUser(res.user);
+  useEffect(() => {
+    void refreshUser();
+  }, [refreshUser]);
+
+  const login = useCallback(async (email: string, password: string) => {
+    try {
+      const data = await apiRequest<{user: ApiUser}>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({email, password}),
+      });
+      setUser(data.user);
       setAuthVersion((v) => v + 1);
+      return {ok: true as const, user: data.user};
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? err.message : 'Unable to sign in right now.';
+      return {ok: false as const, error: msg};
     }
-    return res;
   }, []);
 
-  const verifyOtp = useCallback(
-    (otp: string) => {
-      if (!user) {
-        return {ok: false as const, error: 'Please sign in first.'};
-      }
-      const res = authService.verifyEmailOtp(user.id, otp);
-      if (res.ok) {
-        setUser(res.user);
-        setAuthVersion((v) => v + 1);
-      }
-      return res;
-    },
-    [user]
-  );
+  const register = useCallback(async (input: RegisterInput) => {
+    try {
+      const data = await apiRequest<{user: ApiUser}>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      setUser(data.user);
+      setAuthVersion((v) => v + 1);
+      return {ok: true as const, user: data.user};
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to create account right now.';
+      return {ok: false as const, error: msg};
+    }
+  }, []);
 
-  const logout = useCallback(() => {
-    authService.logout();
+  const logout = useCallback(async () => {
+    try {
+      await apiRequest('/api/auth/logout', {method: 'POST'});
+    } catch {
+      // Ignore network failure on logout
+    }
+    disconnectSocket();
     setUser(null);
     setAuthVersion((v) => v + 1);
   }, []);
 
   const updateProfile = useCallback(
-    (
+    async (
       updates: Partial<
         Pick<
-          UserAccount,
+          ApiUser,
           | 'name'
-          | 'phone'
+          | 'usn'
           | 'department'
-          | 'year'
+          | 'semester'
           | 'hostelOrArea'
-          | 'upiHandleMock'
-          | 'responseNote'
-          | 'avatarUrl'
-          | 'collegeIdPreview'
+          | 'bio'
+          | 'phone'
+          | 'showPhoneInChat'
         >
       >
     ) => {
-      if (!user) return null;
-      const updated = authService.updateProfile(user.id, updates);
-      if (updated) {
-        setUser(updated);
+      try {
+        const data = await apiRequest<{user: ApiUser}>('/api/auth/profile', {
+          method: 'PATCH',
+          body: JSON.stringify(updates),
+        });
+        setUser(data.user);
         setAuthVersion((v) => v + 1);
+        return {ok: true as const, user: data.user};
+      } catch (err) {
+        const msg =
+          err instanceof ApiError ? err.message : 'Failed to update profile.';
+        return {ok: false as const, error: msg};
       }
-      return updated;
     },
-    [user]
+    []
   );
 
   const changePassword = useCallback(
-    (currentPassword: string, newPassword: string) => {
-      if (!user) {
-        return {ok: false as const, error: 'Please sign in first.'};
+    async (currentPassword: string, newPassword: string) => {
+      try {
+        await apiRequest('/api/auth/change-password', {
+          method: 'POST',
+          body: JSON.stringify({currentPassword, newPassword}),
+        });
+        return {ok: true as const};
+      } catch (err) {
+        const msg =
+          err instanceof ApiError ? err.message : 'Failed to update password.';
+        return {ok: false as const, error: msg};
       }
-      const res = authService.changePassword(
-        user.id,
-        currentPassword,
-        newPassword
-      );
-      if (res.ok) {
-        refreshUser();
-      }
-      return res;
     },
-    [user, refreshUser]
+    []
   );
 
   const value = useMemo<AuthContextValue>(() => {
@@ -165,11 +180,11 @@ export function AuthProvider({children}: {children: ReactNode}) {
     const isAdmin = user?.role === 'admin';
     const isStudent = user?.role === 'student';
     const isSuspended = user?.accountStatus === 'suspended';
-    const isVerifiedStudent =
-      isStudent && user?.verificationStatus === 'verified' && !isSuspended;
+    const isVerifiedStudent = isStudent && !isSuspended;
 
     return {
       user,
+      loading,
       authVersion,
       isAuthenticated,
       isAdmin,
@@ -178,7 +193,6 @@ export function AuthProvider({children}: {children: ReactNode}) {
       isSuspended,
       login,
       register,
-      verifyOtp,
       logout,
       refreshUser,
       updateProfile,
@@ -186,10 +200,10 @@ export function AuthProvider({children}: {children: ReactNode}) {
     };
   }, [
     user,
+    loading,
     authVersion,
     login,
     register,
-    verifyOtp,
     logout,
     refreshUser,
     updateProfile,

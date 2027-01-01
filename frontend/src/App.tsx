@@ -2,12 +2,17 @@ import {useEffect} from 'react';
 import {MotionConfig} from 'motion/react';
 import {
   BrowserRouter,
+  Navigate,
   Outlet,
   Route,
   Routes,
   useLocation,
 } from 'react-router-dom';
-import {RequireAdmin, RequireAuth, RequireVerifiedStudent} from '@/src/components/auth/RouteGuards';
+import {
+  RequireAdmin,
+  RequireAuth,
+  RequireVerifiedStudent,
+} from '@/src/components/auth/RouteGuards';
 import {AppLayout} from '@/src/components/layout/AppLayout';
 import {Toast} from '@/src/components/ui/Toast';
 import {AuthProvider} from '@/src/context/AuthContext';
@@ -18,12 +23,10 @@ import {ExplorePage} from '@/src/pages/ExplorePage';
 import {HomePage} from '@/src/pages/HomePage';
 import {NotFoundPage} from '@/src/pages/NotFoundPage';
 import {ProductDetailPage} from '@/src/pages/ProductDetailPage';
+import {RequestsPage} from '@/src/pages/RequestsPage';
 import {WishlistPage} from '@/src/pages/WishlistPage';
-import {ForgotPasswordPage} from '@/src/pages/auth/ForgotPasswordPage';
 import {LoginPage} from '@/src/pages/auth/LoginPage';
 import {RegisterPage} from '@/src/pages/auth/RegisterPage';
-import {ResetPasswordPage} from '@/src/pages/auth/ResetPasswordPage';
-import {VerifyEmailPage} from '@/src/pages/auth/VerifyEmailPage';
 import {SellerPublicProfilePage} from '@/src/pages/public/SellerPublicProfilePage';
 import {StudentDashboardPage} from '@/src/pages/student/StudentDashboardPage';
 import {MessagesPage} from '@/src/pages/student/MessagesPage';
@@ -78,14 +81,13 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/explore" element={<ExplorePage />} />
                 <Route path="/category/:slug" element={<ExplorePage />} />
+                <Route path="/requests" element={<RequestsPage />} />
                 <Route path="/product/:id" element={<ProductDetailPage />} />
                 <Route path="/seller/:id" element={<SellerPublicProfilePage />} />
                 <Route path="/wishlist" element={<WishlistPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
-                <Route path="/verify-email" element={<VerifyEmailPage />} />
-                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/verify-email" element={<Navigate to="/dashboard" replace />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
 

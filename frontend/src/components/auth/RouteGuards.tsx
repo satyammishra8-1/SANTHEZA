@@ -1,12 +1,20 @@
 import type {ReactNode} from 'react';
 import {Link, Navigate, useLocation} from 'react-router-dom';
-import {Clock, ShieldAlert, ShieldCheck} from 'lucide-react';
-import {useAuth} from '@/src/context/AuthContext';
+import {ShieldAlert} from 'lucide-react';
 import {Container} from '@/src/components/ui/Container';
+import {useAuth} from '@/src/context/AuthContext';
 
 export function RequireAuth({children}: {children: ReactNode}) {
-  const {isAuthenticated, isSuspended} = useAuth();
+  const {isAuthenticated, isSuspended, loading} = useAuth();
   const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0b1812] border-t-transparent" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
@@ -29,9 +37,8 @@ export function RequireAuth({children}: {children: ReactNode}) {
             Account Suspended
           </h1>
           <p className="mt-2 text-sm text-[#4a5d53]">
-            This demo student account has been suspended by campus moderation.
-            You can continue browsing public listings or sign out to switch
-            accounts.
+            This account has been suspended by campus moderation. You can
+            continue browsing public listings or sign out.
           </p>
           <Link
             to="/explore"
@@ -48,8 +55,16 @@ export function RequireAuth({children}: {children: ReactNode}) {
 }
 
 export function RequireVerifiedStudent({children}: {children: ReactNode}) {
-  const {user, isAdmin, isVerifiedStudent} = useAuth();
+  const {user, isAdmin, isSuspended, loading} = useAuth();
   const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0b1812] border-t-transparent" />
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -65,55 +80,24 @@ export function RequireVerifiedStudent({children}: {children: ReactNode}) {
     return <Navigate to="/admin" replace />;
   }
 
-  if (!isVerifiedStudent) {
-    const isRejected = user.verificationStatus === 'rejected';
-    return (
-      <div className="rounded-3xl border border-amber-200 bg-white p-8 shadow-sm">
-        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
-            <Clock className="h-6 w-6" />
-          </div>
-          <div className="flex-1">
-            <h2 className="font-display text-xl font-bold text-[#0b1812]">
-              {isRejected
-                ? 'Verification needs a re-upload'
-                : 'Student verification pending'}
-            </h2>
-            <p className="mt-1 text-sm text-[#4a5d53]">
-              {isRejected
-                ? user.rejectionReason ||
-                  'Please re-upload a clear photo of your GCEM College ID from your profile page.'
-                : 'Only verified GCEM students can publish listings, send messages, or coordinate payments. Browse the marketplace while your ID is being reviewed.'}
-            </p>
-          </div>
-        </div>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link
-            to="/dashboard/profile"
-            className="inline-flex items-center gap-2 rounded-full bg-[#0b1812] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#163024]"
-          >
-            <ShieldCheck className="h-4 w-4 text-[#a3e635]" />
-            {isRejected ? 'Re-upload College ID' : 'View Verification Status'}
-          </Link>
-          {!user.emailVerified && (
-            <Link
-              to="/verify-email"
-              className="inline-flex items-center rounded-full border border-[#0b1812]/15 bg-white px-5 py-2.5 text-sm font-semibold text-[#0b1812] transition hover:bg-[#f2f6ef]"
-            >
-              Verify Demo Email OTP
-            </Link>
-          )}
-        </div>
-      </div>
-    );
+  if (isSuspended) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return <>{children}</>;
 }
 
 export function RequireAdmin({children}: {children: ReactNode}) {
-  const {user, isAdmin} = useAuth();
+  const {user, isAdmin, loading} = useAuth();
   const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0b1812] border-t-transparent" />
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -136,9 +120,7 @@ export function RequireAdmin({children}: {children: ReactNode}) {
             Admin access required
           </h1>
           <p className="mt-2 text-sm text-[#4a5d53]">
-            This area is reserved for the manually provisioned Santheza
-            moderation account. Sign in with the demo admin credentials to
-            continue.
+            This area is reserved for authorized Santheza campus moderators.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link

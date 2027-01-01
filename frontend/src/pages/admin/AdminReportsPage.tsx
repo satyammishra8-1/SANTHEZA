@@ -1,46 +1,60 @@
-import {useMemo, useState} from 'react';
-import {CheckCircle2, Flag, Trash2} from 'lucide-react';
-import {useAuth} from '@/src/context/AuthContext';
+import {useEffect, useState} from 'react';
+import {Ban, CheckCircle2, Flag, Trash2} from 'lucide-react';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 import {useDocumentTitle} from '@/src/hooks/useDocumentTitle';
-import {adminService} from '@/src/services/adminService';
+import {ApiError, apiRequest} from '@/src/services/apiClient';
 import {formatRelativeDate} from '@/src/utils/format';
+
+interface AdminReport {
+  id: string;
+  targetType: 'listing' | 'user' | 'request';
+  targetId: string;
+  targetLabel: string;
+  reporterName: string;
+  reason: string;
+  details: string;
+  status: 'pending' | 'reviewed' | 'dismissed';
+  adminNote?: string;
+  createdAt: string;
+}
 
 export function AdminReportsPage() {
   useDocumentTitle('Reports & Moderation — Santheza Admin');
-  const {user: admin} = useAuth();
   const {catalogVersion, refreshAll, showToast} = useMarketplace();
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'reviewed' | 'dismissed'>('all');
+  const [reports, setReports] = useState<AdminReport[]>([]);
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending' | 'reviewed' | 'dismissed'
+  >('all');
   const [notes, setNotes] = useState<Record<string, string>>({});
 
-  const reports = useMemo(() => {
-    void catalogVersion;
-    const all = adminService.getReports();
-    return statusFilter === 'all'
-      ? all
-      : all.filter((r) => r.status === statusFilter);
-  }, [catalogVersion, statusFilter]);
+  useEffect(() => {
+    apiRequest<{reports: AdminReport[]}>('/api/admin/reports')
+      .then((res) => setReports(res.reports))
+      .catch(() => setReports([]));
+  }, [catalogVersion]);
 
-  const handleDismiss = (reportId: string) => {
-    if (!admin) return;
-    adminService.dismissReport(
-      reportId,
-      notes[reportId] ?? 'Reviewed — no violation found.',
-      admin
-    );
-    refreshAll();
-    showToast('Report dismissed.');
-  };
+  const filtered =
+    statusFilter === 'all'
+      ? reports
+      : reports.filter((r) => r.status === statusFilter);
 
-  const handleRemoveListing = (reportId: string) => {
-    if (!admin) return;
-    adminService.removeListingFromReport(
-      reportId,
-      notes[reportId] ?? 'Removed following student report.',
-      admin
-    );
-    refreshAll();
-    showToast('Listing removed and report resolved.');
+  const handleResolve = async (
+    reportId: string,
+    action: 'dismiss' | 'remove_listing' | 'suspend_user'
+  ) => {
+    try {
+      await apiRequest(`/api/admin/reports/${reportId}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          adminNote: notes[reportId] ?? '',
+        }),
+      });
+      refreshAll();
+      showToast('Report updated.');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Action failed.');
+    }
   };
 
   return (
@@ -50,8 +64,8 @@ export function AdminReportsPage() {
           Reported Listings & Users
         </h1>
         <p className="mt-1 text-sm text-[#5b6e64]">
-          Triage student reports, dismiss false flags, or remove violating
-          listings with an audit note.
+          Triage student reports, dismiss false flags, remove violating
+          listings, or suspend abusive accounts.
         </p>
       </div>
 
@@ -61,7 +75,7 @@ export function AdminReportsPage() {
             key={tab}
             type="button"
             onClick={() => setStatusFilter(tab)}
-            className={`rounded-full px-4 py-2 text-xs font-semibold capitalize transition ${
+            className={`rounded-full px-4 py-2 text-xs font-semibold capitalize transition cursor-pointer ${
               statusFilter === tab
                 ? 'bg-[#0b1812] text-white'
                 : 'border border-[#0b1812]/12 bg-white text-[#4c5e54]'
@@ -73,7 +87,7 @@ export function AdminReportsPage() {
       </div>
 
       <div className="space-y-3">
-        {reports.length === 0 ? (
+        {filtered.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[#0b1812]/15 bg-white p-14 text-center">
             <Flag className="mx-auto h-8 w-8 text-[#9cb0a5]" />
             <p className="mt-3 font-display text-base font-bold text-[#0b1812]">
@@ -81,7 +95,7 @@ export function AdminReportsPage() {
             </p>
           </div>
         ) : (
-          reports.map((report) => (
+          filtered.map((report) => (
             <div
               key={report.id}
               className="rounded-2xl border border-[#0b1812]/10 bg-white p-5"
@@ -99,8 +113,8 @@ export function AdminReportsPage() {
                   >
                     {report.status}
                   </span>
-                  <span className="rounded-full bg-[#eef4ea] px-2.5 py-0.5 text-[11px] font-semibold text-[#184430]">
-                    {report.targetType === 'user' ? 'User Report' : 'Listing Report'}
+                  <span className="rounded-full bg-[#eef4ea] px-2.5 py-0.5 text-[11px] font-semibold capitalize text-[#184430]">
+                    {report.targetType} Report
                   </span>
                   <span className="text-xs font-semibold text-rose-700">
                     {report.reason}
@@ -112,11 +126,10 @@ export function AdminReportsPage() {
               </div>
 
               <h3 className="mt-2 font-display text-base font-bold text-[#0b1812]">
-                {report.productTitle}
+                {report.targetLabel}
               </h3>
               <p className="mt-1 text-xs text-[#4c5e54]">
-                Reported by:{' '}
-                <strong>{report.reporterName ?? 'Campus Visitor'}</strong>
+                Reported by: <strong>{report.reporterName}</strong>
               </p>
               <p className="mt-1.5 rounded-xl bg-[#f6f8f4] p-3 text-xs text-[#3b4e44]">
                 {report.details}
@@ -142,23 +155,37 @@ export function AdminReportsPage() {
                     placeholder="Add moderation note..."
                     className="flex-1 rounded-xl border border-[#0b1812]/12 bg-[#fafcfa] px-3.5 py-2 text-xs outline-none focus:border-[#0b1812]"
                   />
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => handleDismiss(report.id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#0b1812]/15 px-4 py-2 text-xs font-semibold text-[#0b1812] hover:bg-[#f2f6ef]"
+                      onClick={() => void handleResolve(report.id, 'dismiss')}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#0b1812]/15 px-4 py-2 text-xs font-semibold text-[#0b1812] hover:bg-[#f2f6ef] cursor-pointer"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Dismiss
                     </button>
-                    {report.targetType !== 'user' && (
+                    {report.targetType === 'listing' && (
                       <button
                         type="button"
-                        onClick={() => handleRemoveListing(report.id)}
-                        className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                        onClick={() =>
+                          void handleResolve(report.id, 'remove_listing')
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Remove Listing
+                      </button>
+                    )}
+                    {report.targetType === 'user' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleResolve(report.id, 'suspend_user')
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                        Suspend User
                       </button>
                     )}
                   </div>

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Link, NavLink, Outlet, useNavigate} from 'react-router-dom';
 import {
   Activity,
@@ -16,32 +16,25 @@ import {
 } from 'lucide-react';
 import {useAuth} from '@/src/context/AuthContext';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
-import {adminService} from '@/src/services/adminService';
-import {authService} from '@/src/services/authService';
+import {apiRequest} from '@/src/services/apiClient';
 
 export function AdminLayout() {
   const {user, logout} = useAuth();
   const {catalogVersion, showToast} = useMarketplace();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingReports, setPendingReports] = useState(0);
 
-  const pendingVerifications = authService
-    .getStudents()
-    .filter((s) => s.verificationStatus === 'pending').length;
-  const pendingReports = adminService
-    .getReports()
-    .filter((r) => r.status === 'pending').length;
-  void catalogVersion;
+  useEffect(() => {
+    apiRequest<{stats: {pendingReports: number}}>('/api/admin/overview')
+      .then((res) => setPendingReports(res.stats.pendingReports))
+      .catch(() => {});
+  }, [catalogVersion]);
 
   const navItems = [
     {to: '/admin', label: 'Overview', icon: BarChart3, end: true},
-    {
-      to: '/admin/students',
-      label: 'Students',
-      icon: Users,
-      badge: pendingVerifications,
-    },
-    {to: '/admin/products', label: 'Products', icon: Package},
+    {to: '/admin/students', label: 'Students', icon: Users},
+    {to: '/admin/products', label: 'Listings', icon: Package},
     {
       to: '/admin/reports',
       label: 'Reports',
@@ -50,11 +43,11 @@ export function AdminLayout() {
     },
     {to: '/admin/categories', label: 'Categories', icon: FolderKanban},
     {to: '/admin/announcements', label: 'Announcements', icon: Megaphone},
-    {to: '/admin/activity', label: 'Activity Log', icon: Activity},
+    {to: '/admin/activity', label: 'Moderation Log', icon: Activity},
   ];
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     showToast('Signed out from Admin Console.');
     navigate('/');
   };
@@ -145,8 +138,8 @@ export function AdminLayout() {
         </Link>
         <button
           type="button"
-          onClick={handleLogout}
-          className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-300 hover:bg-rose-500/10"
+          onClick={() => void handleLogout()}
+          className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-300 hover:bg-rose-500/10 cursor-pointer"
         >
           <LogOut className="h-4 w-4" />
           Sign out
@@ -189,13 +182,13 @@ export function AdminLayout() {
                 Santheza Admin Console
               </p>
               <p className="hidden text-xs text-[#5b6e64] sm:block">
-                Demo moderation environment · GCEM Campus
+                GCEM Campus Moderation · Live Database
               </p>
             </div>
           </div>
 
           <span className="rounded-full bg-[#eef4ea] px-3 py-1 text-[11px] font-semibold text-[#184430]">
-            Simulated Mode
+            Production RBAC
           </span>
         </header>
 

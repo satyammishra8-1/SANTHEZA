@@ -1,256 +1,196 @@
-import {useMemo, useState, type FormEvent} from 'react';
-import {useSearchParams} from 'react-router-dom';
+import {useEffect, useState, type FormEvent} from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  Clock,
-  CreditCard,
-  ShieldAlert,
+  Handshake,
+  Star,
   XCircle,
 } from 'lucide-react';
+import {Modal} from '@/src/components/ui/Modal';
 import {useAuth} from '@/src/context/AuthContext';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
 import {useDocumentTitle} from '@/src/hooks/useDocumentTitle';
-import {authService} from '@/src/services/authService';
-import {notificationService} from '@/src/services/notificationService';
-import {productService} from '@/src/services/productService';
-import {transactionService} from '@/src/services/transactionService';
-import type {PaymentMethod, PaymentTransaction} from '@/src/types/marketplace';
+import {ApiError, apiRequest} from '@/src/services/apiClient';
+import type {ApiOffer, ApiTransaction} from '@/src/types/api';
 import {formatInr, formatRelativeDate} from '@/src/utils/format';
 
+const REVIEW_TAGS = ['On time', 'Fair price', 'As described', 'Polite'];
+
 export function PaymentsPage() {
-  useDocumentTitle('Direct Payments — Santheza');
-  const [params] = useSearchParams();
+  useDocumentTitle('Offers & Handovers — Santheza');
   const {user} = useAuth();
   const {catalogVersion, refreshAll, showToast} = useMarketplace();
 
-  const preselectedProductId = params.get('product') ?? '';
-  const preselectedProduct = preselectedProductId
-    ? productService.getProductById(preselectedProductId)
-    : undefined;
-  const preselectedSeller = preselectedProduct
-    ? authService.getUserById(preselectedProduct.sellerId)
-    : undefined;
+  const [offers, setOffers] = useState<ApiOffer[]>([]);
+  const [transactions, setTransactions] = useState<ApiTransaction[]>([]);
+  const [counterTarget, setCounterTarget] = useState<ApiOffer | null>(null);
+  const [counterAmount, setCounterAmount] = useState('');
+  const [counterMsg, setCounterMsg] = useState('');
 
-  const [method, setMethod] = useState<PaymentMethod>('UPI');
-  const [reference, setReference] = useState('');
-  const [note, setNote] = useState('');
-  const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
+  const [reviewTarget, setReviewTarget] = useState<ApiTransaction | null>(null);
+  const [rating, setRating] = useState(5);
+  const [selectedTags, setSelectedTags] = useState<string[]>(['On time']);
+  const [comment, setComment] = useState('');
 
-  const transactions = useMemo(() => {
-    if (!user) return [];
-    return transactionService.getTransactionsForUser(user.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!user) return;
+    apiRequest<{offers: ApiOffer[]}>('/api/offers/mine')
+      .then((res) => setOffers(res.offers))
+      .catch(() => setOffers([]));
+    apiRequest<{transactions: ApiTransaction[]}>('/api/transactions/mine')
+      .then((res) => setTransactions(res.transactions))
+      .catch(() => setTransactions([]));
   }, [user, catalogVersion]);
 
-  const handleInitiate = (e: FormEvent) => {
-    e.preventDefault();
-    if (!user || !preselectedProduct || !preselectedSeller) return;
-    if (preselectedProduct.sellerId === user.id) {
-      showToast('You cannot initiate a payment for your own listing.');
-      return;
+  const respondOffer = async (
+    offerId: string,
+    action: 'accept' | 'decline'
+  ) => {
+    try {
+      await apiRequest(`/api/offers/${offerId}/respond`, {
+        method: 'POST',
+        body: JSON.stringify({action}),
+      });
+      refreshAll();
+      showToast(
+        action === 'accept'
+          ? 'Offer accepted! Item is now reserved.'
+          : 'Offer declined.'
+      );
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Action failed.');
     }
-
-    const txn = transactionService.createOrInitiatePayment({
-      productId: preselectedProduct.id,
-      productTitle: preselectedProduct.title,
-      amountInr: preselectedProduct.priceInr,
-      buyerId: user.id,
-      sellerId: preselectedSeller.id,
-      method,
-      sellerUpiMock: preselectedSeller.upiHandleMock || 'seller@mockupi',
-      paymentReference: reference,
-      note,
-      markInitiated: true,
-    });
-
-    notificationService.pushNotification({
-      userId: preselectedSeller.id,
-      type: 'payment_update',
-      title: `Payment marked initiated (${method})`,
-      body: `${user.name} submitted reference ${txn.paymentReference} for "${preselectedProduct.title}". Confirm receipt only after verifying in your app.`,
-      link: '/dashboard/payments',
-    });
-
-    setReference('');
-    setNote('');
-    refreshAll();
-    showToast('Payment marked initiated. Waiting for seller confirmation.');
   };
 
-  const handleConfirm = (txn: PaymentTransaction) => {
-    transactionService.sellerConfirmReceipt(txn.id);
-    notificationService.pushNotification({
-      userId: txn.buyerId,
-      type: 'payment_update',
-      title: 'Seller confirmed payment receipt',
-      body: `Receipt confirmed for "${txn.productTitle}" (${formatInr(txn.amountInr)}).`,
-      link: '/dashboard/payments',
-    });
-    refreshAll();
-    showToast('Receipt confirmed.');
+  const submitCounter = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!counterTarget) return;
+    try {
+      await apiRequest(`/api/offers/${counterTarget.id}/respond`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'counter',
+          counterAmountInr: Number(counterAmount),
+          counterMessage: counterMsg.trim() || undefined,
+        }),
+      });
+      setCounterTarget(null);
+      setCounterAmount('');
+      setCounterMsg('');
+      refreshAll();
+      showToast('Counteroffer sent.');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Counteroffer failed.');
+    }
   };
 
-  const handleReject = (txn: PaymentTransaction) => {
-    const reason =
-      rejectNotes[txn.id]?.trim() ||
-      'Payment not visible in my account yet. Please double-check the reference.';
-    transactionService.sellerRejectReceipt(txn.id, reason);
-    notificationService.pushNotification({
-      userId: txn.buyerId,
-      type: 'payment_update',
-      title: 'Payment confirmation declined',
-      body: `Seller declined confirmation for "${txn.productTitle}": ${reason}`,
-      link: '/dashboard/payments',
-    });
-    refreshAll();
-    showToast('Marked as not received.');
+  const acceptCounter = async (offerId: string) => {
+    try {
+      await apiRequest(`/api/offers/${offerId}/accept-counter`, {
+        method: 'POST',
+      });
+      refreshAll();
+      showToast('Counteroffer accepted! Item is reserved for you.');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Action failed.');
+    }
+  };
+
+  const withdrawOffer = async (offerId: string) => {
+    try {
+      await apiRequest(`/api/offers/${offerId}/withdraw`, {method: 'POST'});
+      refreshAll();
+      showToast('Offer withdrawn.');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Action failed.');
+    }
+  };
+
+  const confirmHandover = async (txnId: string) => {
+    try {
+      await apiRequest(`/api/transactions/${txnId}/confirm`, {method: 'POST'});
+      refreshAll();
+      showToast('Handover confirmation recorded.');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Action failed.');
+    }
+  };
+
+  const cancelHandover = async (txnId: string) => {
+    try {
+      await apiRequest(`/api/transactions/${txnId}/cancel`, {method: 'POST'});
+      refreshAll();
+      showToast('Handover cancelled and listing restored.');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Action failed.');
+    }
+  };
+
+  const submitReview = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    try {
+      await apiRequest('/api/reviews', {
+        method: 'POST',
+        body: JSON.stringify({
+          transactionId: reviewTarget.id,
+          rating,
+          tags: selectedTags,
+          comment: comment.trim() || undefined,
+        }),
+      });
+      setReviewTarget(null);
+      setComment('');
+      refreshAll();
+      showToast('Review submitted!');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Review failed.');
+    }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <h1 className="font-display text-2xl font-bold text-[#0b1812] sm:text-3xl">
-          Direct Payment Coordination
+          Offers & Campus Handovers
         </h1>
         <p className="mt-1 text-sm text-[#5b6e64]">
-          Santheza never processes or holds money. Coordinate UPI or Cash
-          handovers directly on campus.
+          Negotiate offers, reserve items, confirm in-person handovers, and
+          leave two-way reviews.
         </p>
       </div>
 
-      {/* Mandatory safety disclaimer */}
       <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
         <div>
-          <p className="font-bold">Important: Payment references are NOT proof of payment</p>
+          <p className="font-bold">Safe Campus Handover Rule</p>
           <p className="mt-0.5 text-xs text-amber-900">
-            Entering a simulated UPI reference simply notifies the seller to
-            check their own bank/UPI app. Always inspect the item in person at
-            GCEM before transferring money.
+            Santheza never holds money or processes payments. Always inspect
+            items in person at a public GCEM spot before paying directly via
+            UPI or Cash.
           </p>
         </div>
       </div>
 
-      {/* Optional initiation card when coming from product or conversation */}
-      {preselectedProduct &&
-        preselectedSeller &&
-        user &&
-        preselectedProduct.sellerId !== user.id && (
-          <form
-            onSubmit={handleInitiate}
-            className="rounded-3xl border border-[#0b1812]/12 bg-white p-6 shadow-sm"
-          >
-            <h2 className="font-display text-lg font-bold text-[#0b1812]">
-              Coordinate Payment for {preselectedProduct.title}
-            </h2>
-            <p className="mt-1 text-xs text-[#5b6e64]">
-              Seller: <strong>{preselectedSeller.name}</strong> · Amount:{' '}
-              <strong className="font-mono">
-                {formatInr(preselectedProduct.priceInr)}
-              </strong>
-            </p>
-
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#2e4037]">
-                  Payment Method
-                </label>
-                <div className="flex gap-2">
-                  {(['UPI', 'Cash'] as PaymentMethod[]).map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setMethod(opt)}
-                      className={`flex-1 rounded-xl border py-2.5 text-sm font-semibold transition ${
-                        method === opt
-                          ? 'border-[#0b1812] bg-[#0b1812] text-white'
-                          : 'border-[#0b1812]/15 text-[#4c5e54]'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#2e4037]">
-                  {method === 'UPI'
-                    ? 'Seller Mock UPI Handle'
-                    : 'Campus Handover Note'}
-                </label>
-                <div className="rounded-xl border border-[#0b1812]/12 bg-[#f3f7f1] px-4 py-2.5 font-mono text-sm text-[#0b1812]">
-                  {method === 'UPI'
-                    ? preselectedSeller.upiHandleMock || 'seller@mockupi'
-                    : preselectedProduct.pickupPoint}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#2e4037]">
-                  Payment Reference (optional, mock only)
-                </label>
-                <input
-                  type="text"
-                  value={reference}
-                  onChange={(e) => setReference(e.target.value)}
-                  placeholder={
-                    method === 'UPI'
-                      ? 'e.g. UPI-MOCK-123456'
-                      : 'e.g. CASH-LIBRARY-4PM'
-                  }
-                  className="w-full rounded-xl border border-[#0b1812]/15 bg-[#fafcfa] px-4 py-2.5 font-mono text-sm outline-none focus:border-[#0b1812]"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#2e4037]">
-                  Note to Seller
-                </label>
-                <input
-                  type="text"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Handover location & time"
-                  className="w-full rounded-xl border border-[#0b1812]/15 bg-[#fafcfa] px-4 py-2.5 text-sm outline-none focus:border-[#0b1812]"
-                />
-              </div>
-            </div>
-
-            <div className="mt-5 flex justify-end">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-2 rounded-full bg-[#0b1812] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#19382a]"
-              >
-                <CreditCard className="h-4 w-4 text-[#a3e635]" />
-                Mark Payment Initiated
-              </button>
-            </div>
-          </form>
-        )}
-
-      {/* Transaction History */}
-      <div className="space-y-3">
+      {/* Planned & Completed Transactions */}
+      <section className="space-y-3">
         <h2 className="font-display text-lg font-bold text-[#0b1812]">
-          Transaction History ({transactions.length})
+          Campus Handovers ({transactions.length})
         </h2>
-
         {transactions.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-[#0b1812]/15 bg-white p-12 text-center text-sm text-[#5b6e64]">
-            No payment coordination records yet.
+          <div className="rounded-3xl border border-dashed border-[#0b1812]/15 bg-white p-10 text-center text-sm text-[#5b6e64]">
+            No active or completed handovers yet. Accept an offer to reserve an
+            item and plan a handover.
           </div>
         ) : (
           transactions.map((txn) => {
-            const isSeller = user?.id === txn.sellerId;
-            const peer = authService.getUserById(
-              isSeller ? txn.buyerId : txn.sellerId
-            );
-            const canRespond =
-              isSeller &&
-              (txn.status === 'payment_initiated' ||
-                txn.status === 'awaiting_payment');
+            const isBuyer = user?.id === txn.buyer?.id;
+            const myConfirmed = isBuyer
+              ? txn.buyerConfirmed
+              : txn.sellerConfirmed;
+            const otherConfirmed = isBuyer
+              ? txn.sellerConfirmed
+              : txn.buyerConfirmed;
 
             return (
               <div
@@ -261,103 +201,342 @@ export function PaymentsPage() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                          txn.status === 'confirmed'
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                          txn.status === 'completed'
                             ? 'bg-emerald-100 text-emerald-800'
-                            : txn.status === 'rejected'
+                            : txn.status === 'cancelled'
                               ? 'bg-rose-100 text-rose-800'
-                              : txn.status === 'payment_initiated'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-slate-100 text-slate-700'
+                              : 'bg-amber-100 text-amber-800'
                         }`}
                       >
-                        {txn.status === 'confirmed' && (
-                          <CheckCircle2 className="h-3 w-3" />
-                        )}
-                        {txn.status === 'rejected' && (
-                          <XCircle className="h-3 w-3" />
-                        )}
-                        {txn.status === 'payment_initiated' && (
-                          <Clock className="h-3 w-3" />
-                        )}
-                        {txn.status === 'awaiting_payment' && (
-                          <ShieldAlert className="h-3 w-3" />
-                        )}
                         {txn.status.replace('_', ' ')}
                       </span>
-                      <span className="text-xs font-medium text-[#5b6e64]">
-                        {isSeller ? 'Incoming (Seller)' : 'Outgoing (Buyer)'} ·{' '}
-                        {txn.method}
-                      </span>
-                      <span className="text-xs text-[#73867c]">
-                        {formatRelativeDate(txn.updatedAt)}
+                      <span className="text-xs text-[#5b6e64]">
+                        {isBuyer ? 'Buying from' : 'Selling to'}{' '}
+                        <strong>
+                          {isBuyer ? txn.seller?.name : txn.buyer?.name}
+                        </strong>
                       </span>
                     </div>
-
                     <h3 className="mt-2 font-display text-base font-bold text-[#0b1812]">
-                      {txn.productTitle}
+                      {txn.listing?.title ?? 'Campus Item'}
                     </h3>
                     <p className="mt-1 text-xs text-[#54685d]">
-                      With <strong>{peer?.name ?? 'Student'}</strong> · Ref:{' '}
-                      <span className="font-mono font-semibold">
-                        {txn.paymentReference}
-                      </span>
-                      {txn.method === 'UPI' && ` · ${txn.sellerUpiMock}`}
+                      Pickup: <strong>{txn.pickupPoint}</strong> ·{' '}
+                      {txn.scheduledAt || 'Coordinate in chat'}
                     </p>
-                    {txn.note && (
-                      <p className="mt-1 text-xs text-[#64786d]">
-                        Buyer note: {txn.note}
-                      </p>
-                    )}
-                    {txn.sellerNote && (
-                      <p className="mt-1 text-xs font-medium text-[#1c4b35]">
-                        Seller response: {txn.sellerNote}
-                      </p>
-                    )}
                   </div>
 
                   <p className="font-mono text-lg font-bold text-[#0b1812]">
-                    {formatInr(txn.amountInr)}
+                    {txn.agreedAmountInr === 0
+                      ? 'FREE'
+                      : formatInr(txn.agreedAmountInr)}
                   </p>
                 </div>
 
-                {canRespond && (
-                  <div className="mt-4 flex flex-col gap-2 border-t border-[#0b1812]/8 pt-4 sm:flex-row sm:items-center">
-                    <input
-                      type="text"
-                      value={rejectNotes[txn.id] ?? ''}
-                      onChange={(e) =>
-                        setRejectNotes((prev) => ({
-                          ...prev,
-                          [txn.id]: e.target.value,
-                        }))
-                      }
-                      placeholder="Optional note (required when declining)"
-                      className="flex-1 rounded-xl border border-[#0b1812]/12 bg-[#fafcfa] px-3.5 py-2 text-xs outline-none focus:border-[#0b1812]"
-                    />
+                {txn.status === 'handover_planned' && (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#0b1812]/8 pt-4">
+                    <p className="text-xs text-[#5b6e64]">
+                      {myConfirmed
+                        ? 'You confirmed completion. Waiting for peer confirmation.'
+                        : otherConfirmed
+                          ? 'Peer confirmed completion. Confirm once handover is done.'
+                          : 'Both buyer and seller must confirm after inspecting & handing over.'}
+                    </p>
                     <div className="flex gap-2">
+                      {!myConfirmed && (
+                        <button
+                          type="button"
+                          onClick={() => void confirmHandover(txn.id)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0b1812] px-4 py-2 text-xs font-semibold text-white hover:bg-[#19382a] cursor-pointer"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#a3e635]" />
+                          Confirm Handover Done
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleConfirm(txn)}
-                        className="rounded-xl bg-[#0b1812] px-4 py-2 text-xs font-semibold text-white hover:bg-[#19382a]"
+                        onClick={() => void cancelHandover(txn.id)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
                       >
-                        Confirm Receipt
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleReject(txn)}
-                        className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                      >
-                        Decline
+                        <XCircle className="h-3.5 w-3.5" />
+                        Cancel
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {txn.status === 'completed' && !txn.hasReviewed && (
+                  <div className="mt-4 flex justify-end border-t border-[#0b1812]/8 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setReviewTarget(txn)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#a3e635] px-4 py-2 text-xs font-bold text-[#07110d] cursor-pointer"
+                    >
+                      <Star className="h-3.5 w-3.5" />
+                      Leave Campus Review
+                    </button>
                   </div>
                 )}
               </div>
             );
           })
         )}
-      </div>
+      </section>
+
+      {/* Offers */}
+      <section className="space-y-3">
+        <h2 className="font-display text-lg font-bold text-[#0b1812]">
+          Negotiations & Offers ({offers.length})
+        </h2>
+        {offers.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-[#0b1812]/15 bg-white p-10 text-center text-sm text-[#5b6e64]">
+            No price offers sent or received yet.
+          </div>
+        ) : (
+          offers.map((offer) => {
+            const isSeller = user?.id === offer.seller?.id;
+            return (
+              <div
+                key={offer.id}
+                className="rounded-2xl border border-[#0b1812]/10 bg-white p-5"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-[#eef4ea] px-2.5 py-0.5 text-[11px] font-semibold capitalize text-[#184430]">
+                        {offer.status}
+                      </span>
+                      <span className="text-xs text-[#5b6e64]">
+                        {isSeller
+                          ? `From ${offer.buyer?.name ?? 'Student'}`
+                          : `To ${offer.seller?.name ?? 'Seller'}`}
+                      </span>
+                      <span className="text-xs text-[#73867c]">
+                        {formatRelativeDate(offer.createdAt)}
+                      </span>
+                    </div>
+                    <h3 className="mt-2 font-display text-base font-bold text-[#0b1812]">
+                      {offer.listing?.title ?? 'Listing'}
+                    </h3>
+                    {offer.message && (
+                      <p className="mt-1 text-xs text-[#54685d]">
+                        "{offer.message}"
+                      </p>
+                    )}
+                    {offer.status === 'countered' &&
+                      offer.counterAmountInr !== undefined && (
+                        <p className="mt-1 text-xs font-semibold text-[#14533c]">
+                          Seller countered with{' '}
+                          {formatInr(offer.counterAmountInr)}
+                          {offer.counterMessage
+                            ? ` — "${offer.counterMessage}"`
+                            : ''}
+                        </p>
+                      )}
+                  </div>
+                  <p className="font-mono text-lg font-bold text-[#0b1812]">
+                    {offer.amountInr === 0 ? 'FREE' : formatInr(offer.amountInr)}
+                  </p>
+                </div>
+
+                {isSeller && offer.status === 'pending' && (
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[#0b1812]/8 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => void respondOffer(offer.id, 'accept')}
+                      className="rounded-full bg-[#0b1812] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Accept & Reserve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCounterTarget(offer);
+                        setCounterAmount(String(offer.amountInr));
+                      }}
+                      className="rounded-full border border-[#0b1812]/15 px-4 py-2 text-xs font-semibold text-[#0b1812] cursor-pointer"
+                    >
+                      Counteroffer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void respondOffer(offer.id, 'decline')}
+                      className="rounded-full border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-700 cursor-pointer"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                )}
+
+                {!isSeller &&
+                  (offer.status === 'pending' ||
+                    offer.status === 'countered') && (
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-[#0b1812]/8 pt-4">
+                      {offer.status === 'countered' && (
+                        <button
+                          type="button"
+                          onClick={() => void acceptCounter(offer.id)}
+                          className="rounded-full bg-[#0b1812] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          Accept Counteroffer
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void withdrawOffer(offer.id)}
+                        className="rounded-full border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-700 cursor-pointer"
+                      >
+                        Withdraw Offer
+                      </button>
+                    </div>
+                  )}
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      <Modal
+        open={Boolean(counterTarget)}
+        onClose={() => setCounterTarget(null)}
+        title="Send Counteroffer"
+      >
+        <form onSubmit={submitCounter} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#2e4037]">
+              Counter Price (INR) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={counterAmount}
+              onChange={(e) => setCounterAmount(e.target.value)}
+              className="w-full rounded-xl border border-[#0b1812]/15 bg-[#fafcfa] px-3.5 py-2.5 font-mono text-sm outline-none focus:border-[#0b1812]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#2e4037]">
+              Note (optional)
+            </label>
+            <input
+              type="text"
+              value={counterMsg}
+              onChange={(e) => setCounterMsg(e.target.value)}
+              placeholder="e.g. Lowest I can go is ₹750 at Library"
+              className="w-full rounded-xl border border-[#0b1812]/15 bg-[#fafcfa] px-3.5 py-2.5 text-sm outline-none focus:border-[#0b1812]"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCounterTarget(null)}
+              className="rounded-full border border-[#0b1812]/15 px-4 py-2 text-xs font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded-full bg-[#0b1812] px-5 py-2 text-xs font-bold text-white"
+            >
+              Send Counteroffer
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(reviewTarget)}
+        onClose={() => setReviewTarget(null)}
+        title="Review Campus Handover"
+      >
+        <form onSubmit={submitReview} className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[#2e4037]">
+              Rating
+            </label>
+            <div className="flex gap-2">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setRating(n)}
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl border cursor-pointer ${
+                    rating >= n
+                      ? 'border-amber-400 bg-amber-50 text-amber-600'
+                      : 'border-[#0b1812]/15 text-[#7d8c84]'
+                  }`}
+                >
+                  <Star
+                    className="h-4 w-4"
+                    fill={rating >= n ? 'currentColor' : 'none'}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[#2e4037]">
+              Quick Tags
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {REVIEW_TAGS.map((tag) => {
+                const active = selectedTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() =>
+                      setSelectedTags((prev) =>
+                        active ? prev.filter((t) => t !== tag) : [...prev, tag]
+                      )
+                    }
+                    className={`rounded-full px-3 py-1 text-xs font-semibold cursor-pointer ${
+                      active
+                        ? 'bg-[#0b1812] text-white'
+                        : 'border border-[#0b1812]/15 text-[#4c5e54]'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[#2e4037]">
+              Comment (optional)
+            </label>
+            <textarea
+              rows={3}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="How was the campus exchange?"
+              className="w-full rounded-xl border border-[#0b1812]/15 bg-[#fafcfa] p-3 text-sm outline-none focus:border-[#0b1812]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setReviewTarget(null)}
+              className="rounded-full border border-[#0b1812]/15 px-4 py-2 text-xs font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0b1812] px-5 py-2 text-xs font-bold text-white"
+            >
+              <Handshake className="h-3.5 w-3.5 text-[#a3e635]" />
+              Submit Review
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

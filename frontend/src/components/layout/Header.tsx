@@ -16,8 +16,8 @@ import {Container} from '@/src/components/ui/Container';
 import {BRAND_INFO} from '@/src/config/constants';
 import {useAuth} from '@/src/context/AuthContext';
 import {useMarketplace} from '@/src/context/MarketplaceContext';
-import {notificationService} from '@/src/services/notificationService';
-import {productService} from '@/src/services/productService';
+import {apiRequest} from '@/src/services/apiClient';
+import type {ApiNotification} from '@/src/types/api';
 import {formatRelativeDate} from '@/src/utils/format';
 
 export function Header() {
@@ -35,15 +35,20 @@ export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<ApiNotification[]>([]);
   const [scrolled, setScrolled] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const notifRef = useRef<HTMLDivElement | null>(null);
 
-  const counts = productService.getCategoryCounts();
-  const notifications = user
-    ? notificationService.getNotificationsForUser(user.id).slice(0, 5)
-    : [];
-  void catalogVersion;
+  useEffect(() => {
+    if (!user || isAdmin) {
+      setNotifications([]);
+      return;
+    }
+    apiRequest<{items: ApiNotification[]}>('/api/notifications')
+      .then((res) => setNotifications(res.items.slice(0, 5)))
+      .catch(() => {});
+  }, [user, isAdmin, catalogVersion]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -91,17 +96,20 @@ export function Header() {
   }, [categoriesOpen, notifOpen]);
 
   const exploreActive = pathname === '/explore';
+  const requestsActive = pathname === '/requests';
   const categoryActive = pathname.startsWith('/category/');
   const wishlistActive = pathname === '/wishlist';
 
-  const handleMarkAllRead = () => {
+  const handleMarkAllRead = async () => {
     if (!user) return;
-    notificationService.markAllRead(user.id);
+    await apiRequest('/api/notifications/read-all', {method: 'POST'}).catch(
+      () => {}
+    );
     refreshAll();
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     setMobileOpen(false);
     showToast('Signed out.');
     navigate('/');
@@ -149,6 +157,21 @@ export function Header() {
           >
             <span>Explore</span>
             {exploreActive && (
+              <motion.span
+                layoutId="nav-lime-line"
+                className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#a3e635]"
+              />
+            )}
+          </Link>
+
+          <Link
+            to="/requests"
+            className={`relative py-2 whitespace-nowrap shrink-0 transition-colors hover:text-white ${
+              requestsActive ? 'text-white' : ''
+            }`}
+          >
+            <span>Wanted Board</span>
+            {requestsActive && (
               <motion.span
                 layoutId="nav-lime-line"
                 className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#a3e635]"
@@ -210,15 +233,17 @@ export function Header() {
                           </p>
                         </div>
                         <span className="font-mono text-[11px] text-[#a3e635] tabular-nums shrink-0 pt-0.5">
-                          {counts[cat.slug] ?? 0}
+                          {cat.count ?? 0}
                         </span>
                       </Link>
                     ))}
                     <Link
-                      to="/explore"
+                      to="/explore?free=true"
                       className="group flex items-center justify-between gap-2 rounded-xl bg-[#a3e635] p-3 text-[#07110d] transition-colors hover:bg-[#bef264]"
                     >
-                      <span className="text-sm font-semibold">View all listings</span>
+                      <span className="text-sm font-semibold">
+                        Free Giveaways
+                      </span>
                       <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   </div>
@@ -242,13 +267,6 @@ export function Header() {
                 className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#a3e635]"
               />
             )}
-          </Link>
-
-          <Link
-            to="/#how-it-works"
-            className="whitespace-nowrap shrink-0 py-2 transition-colors hover:text-white"
-          >
-            How it works
           </Link>
         </nav>
 
@@ -285,7 +303,7 @@ export function Header() {
                       {unreadNotificationsCount > 0 && (
                         <button
                           type="button"
-                          onClick={handleMarkAllRead}
+                          onClick={() => void handleMarkAllRead()}
                           className="text-[11px] font-medium text-[#a3e635] hover:underline"
                         >
                           Mark all read
@@ -303,8 +321,9 @@ export function Header() {
                             key={n.id}
                             to={n.link || '/dashboard/notifications'}
                             onClick={() => {
-                              notificationService.markRead(n.id);
-                              refreshAll();
+                              void apiRequest(`/api/notifications/${n.id}/read`, {
+                                method: 'POST',
+                              }).then(() => refreshAll());
                               setNotifOpen(false);
                             }}
                             className={`block px-4 py-3 text-left transition hover:bg-white/[0.05] ${
@@ -366,7 +385,7 @@ export function Header() {
           {isAdmin ? (
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => void handleLogout()}
               className="hidden sm:inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3.5 py-2 text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-white/20 cursor-pointer"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -376,7 +395,7 @@ export function Header() {
             <button
               type="button"
               onClick={handleSellClick}
-              className="hidden sm:inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#a3e635] px-4 py-2 text-sm font-semibold text-[#07110d] whitespace-nowrap shrink-0 transition-all duration-150 hover:bg-[#bef264] active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a3e635] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07110d]"
+              className="hidden sm:inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#a3e635] px-4 py-2 text-sm font-semibold text-[#07110d] whitespace-nowrap shrink-0 transition-all duration-150 hover:bg-[#bef264] active:scale-[0.98] cursor-pointer"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>List an Item</span>
@@ -390,11 +409,7 @@ export function Header() {
             aria-expanded={mobileOpen}
             className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white transition-colors hover:bg-white/[0.12] md:hidden cursor-pointer"
           >
-            {mobileOpen ? (
-              <X className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Menu className="h-4 w-4" aria-hidden="true" />
-            )}
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
       </Container>
@@ -415,7 +430,21 @@ export function Header() {
                   className="flex min-h-[44px] items-center justify-between rounded-lg px-3 text-base font-medium text-white hover:bg-white/[0.06]"
                 >
                   <span>Explore Marketplace</span>
-                  <ArrowUpRight className="h-4 w-4 text-[#a3e635]" aria-hidden="true" />
+                  <ArrowUpRight className="h-4 w-4 text-[#a3e635]" />
+                </Link>
+                <Link
+                  to="/requests"
+                  className="flex min-h-[44px] items-center justify-between rounded-lg px-3 text-base font-medium text-white hover:bg-white/[0.06]"
+                >
+                  <span>Wanted Request Board</span>
+                  <ArrowUpRight className="h-4 w-4 text-[#a3e635]" />
+                </Link>
+                <Link
+                  to="/explore?free=true"
+                  className="flex min-h-[44px] items-center justify-between rounded-lg px-3 text-base font-medium text-[#d8f7a0] hover:bg-white/[0.06]"
+                >
+                  <span>Free Giveaways</span>
+                  <ArrowUpRight className="h-4 w-4 text-[#a3e635]" />
                 </Link>
                 <Link
                   to="/wishlist"
@@ -426,35 +455,14 @@ export function Header() {
                     {wishlistIds.length}
                   </span>
                 </Link>
-                <Link
-                  to="/#how-it-works"
-                  className="flex min-h-[44px] items-center rounded-lg px-3 text-base font-medium text-[#c5d4cd] hover:bg-white/[0.06]"
-                >
-                  How it works
-                </Link>
                 {user ? (
-                  <>
-                    <Link
-                      to={isAdmin ? '/admin' : '/dashboard'}
-                      className="flex min-h-[44px] items-center justify-between rounded-lg px-3 text-base font-medium text-[#d8f7a0] hover:bg-white/[0.06]"
-                    >
-                      <span>{isAdmin ? 'Admin Console' : 'Student Dashboard'}</span>
-                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                    {!isAdmin && (
-                      <Link
-                        to="/dashboard/notifications"
-                        className="flex min-h-[44px] items-center justify-between rounded-lg px-3 text-base font-medium text-[#e4ece8] hover:bg-white/[0.06]"
-                      >
-                        <span>Notifications</span>
-                        {unreadNotificationsCount > 0 && (
-                          <span className="rounded-full bg-[#a3e635] px-2 py-0.5 text-[11px] font-bold text-[#07110d]">
-                            {unreadNotificationsCount}
-                          </span>
-                        )}
-                      </Link>
-                    )}
-                  </>
+                  <Link
+                    to={isAdmin ? '/admin' : '/dashboard'}
+                    className="flex min-h-[44px] items-center justify-between rounded-lg px-3 text-base font-medium text-[#d8f7a0] hover:bg-white/[0.06]"
+                  >
+                    <span>{isAdmin ? 'Admin Console' : 'Student Dashboard'}</span>
+                    <ArrowUpRight className="h-4 w-4" />
+                  </Link>
                 ) : (
                   <Link
                     to="/login"
@@ -465,24 +473,6 @@ export function Header() {
                 )}
               </div>
 
-              <div className="mt-4 border-t border-white/10 pt-4">
-                <p className="px-3 text-xs font-medium text-[#8ba095]">Categories</p>
-                <div className="mt-2 grid grid-cols-2 gap-1">
-                  {categories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      to={`/category/${cat.slug}`}
-                      className="flex min-h-[40px] items-center justify-between rounded-lg px-3 text-sm text-[#e4ece8] hover:bg-white/[0.06]"
-                    >
-                      <span className="truncate">{cat.shortName}</span>
-                      <span className="font-mono text-[11px] text-[#a3e635] tabular-nums">
-                        {counts[cat.slug] ?? 0}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-
               {user ? (
                 <div className="mt-5 flex flex-col gap-2">
                   {!isAdmin && (
@@ -491,16 +481,16 @@ export function Header() {
                       onClick={handleSellClick}
                       className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#a3e635] px-4 text-sm font-semibold text-[#07110d] hover:bg-[#bef264] cursor-pointer"
                     >
-                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <Plus className="h-4 w-4" />
                       <span>List an Item</span>
                     </button>
                   )}
                   <button
                     type="button"
-                    onClick={handleLogout}
+                    onClick={() => void handleLogout()}
                     className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-white/15 text-sm font-medium text-rose-300"
                   >
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    <LogOut className="h-4 w-4" />
                     <span>Sign out</span>
                   </button>
                 </div>
@@ -510,7 +500,7 @@ export function Header() {
                   onClick={handleSellClick}
                   className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#a3e635] px-4 text-sm font-semibold text-[#07110d] hover:bg-[#bef264] cursor-pointer"
                 >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <Plus className="h-4 w-4" />
                   <span>List an Item</span>
                 </button>
               )}
