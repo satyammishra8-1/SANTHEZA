@@ -168,101 +168,118 @@ The planned notification experience includes:
 
 ## 🛠️ Technology Stack
 
+### Frontend (`frontend/`)
 | Technology | Purpose |
 |---|---|
-| React | Component-based user interface |
+| React 19 | Component-based user interface |
 | TypeScript | Type safety and maintainability |
 | Vite | Development server and build tooling |
-| Tailwind CSS | Styling and responsive layouts |
+| Tailwind CSS 4 | Styling and responsive layouts |
 | React Router | Client-side navigation |
 | Motion | UI animations and transitions |
-| Three.js / React Three Fiber | 3D visual experiences, where implemented |
+| Three.js | 3D visual experiences |
 | Lucide React | Icons |
 | Recharts | Dashboard data visualization |
-| LocalStorage | Frontend mock-data persistence |
 
-## 🏗️ Architecture
+### Backend (`backend/`)
+| Technology | Purpose |
+|---|---|
+| Node.js + Express.js | REST API server and middleware |
+| TypeScript | Type-safe backend architecture |
+| MongoDB + Mongoose | Database and schema modeling |
+| Helmet / CORS / Cookie-Parser | Security headers, CORS, and session cookies |
+| dotenv | Environment variable management |
 
-The frontend is organized into reusable application modules.
+## 🏗️ Project Structure
+
+The repository contains two completely independent npm projects (`frontend/` and `backend/`):
 
 ```text
-src/
-├── assets/
-│   └── images/
+santheza/
+├── frontend/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── config/
+│   │   ├── context/
+│   │   ├── data/
+│   │   ├── hooks/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── types/
+│   │   └── utils/
+│   ├── index.html
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── tsconfig.json
+│   └── vite.config.ts
 │
-├── components/
-│   ├── common/
-│   ├── layout/
-│   ├── marketplace/
-│   └── forms/
+├── backend/
+│   ├── src/
+│   │   ├── config/
+│   │   │   ├── db.ts
+│   │   │   └── env.ts
+│   │   ├── routes/
+│   │   │   └── health.ts
+│   │   ├── app.ts
+│   │   └── server.ts
+│   ├── .env.example
+│   ├── package.json
+│   ├── package-lock.json
+│   └── tsconfig.json
 │
-├── pages/
-│   ├── public/
-│   ├── auth/
-│   ├── student/
-│   ├── seller/
-│   └── admin/
-│
-├── layouts/
-│
-├── services/
-│   ├── mock/
-│   └── api/
-│
-├── context/
-│
-├── hooks/
-│
-├── types/
-│
-├── data/
-│
-└── utils/
+├── .gitignore
+└── README.md
 ```
-
-*The structure above describes the intended organization; actual directories should be checked against the repository.*
-
-The application separates interface components from service operations and mock data to support future backend integration.
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 
-- Node.js (LTS version recommended).
-- npm.
-- Git.
+- Node.js (v20+ LTS recommended)
+- npm
+- MongoDB (local instance or MongoDB Atlas URI for backend)
+- Git
 
 ### 1. Clone the repository
 
 ```bash
 git clone https://github.com/satyammishra8-1/SANTHEZA.git
-```
-
-### 2. Navigate to the project
-
-```bash
 cd SANTHEZA
 ```
 
-### 3. Install dependencies
+### 2. Setup & run the Frontend (`frontend/`)
 
 ```bash
+cd frontend
 npm install
+npm run dev
 ```
 
-### 4. Start the development server
+- Frontend runs on `http://localhost:3000`
+- Production build: `npm run build`
+- Typecheck: `npm run lint`
+
+### 3. Setup & run the Backend (`backend/`)
+
+In a separate terminal:
+
+```bash
+cd backend
+npm install
+cp .env.example .env
+```
+
+Update `backend/.env` with your `MONGODB_URI` and `SESSION_SECRET` (never commit `backend/.env`), then start the backend:
 
 ```bash
 npm run dev
 ```
 
-### 5. Create a production build
-
-```bash
-npm run build
-```
-
-**Note:** These commands assume the repository's root contains the frontend `package.json`. Adjust the working directory if the frontend is inside a subdirectory.
+- Backend runs on `http://localhost:5000` (health check: `GET /api/health`)
+- Production build: `npm run build`
+- Typecheck: `npm run lint`
 
 ## 👥 User Roles
 
