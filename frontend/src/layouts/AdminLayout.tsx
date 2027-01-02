@@ -149,7 +149,7 @@ export function AdminLayout() {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f2f5f0]">
+    <div className="flex min-h-screen bg-[#f6f5f1]">
       <aside className="hidden w-64 shrink-0 lg:block">
         <div className="sticky top-0 h-screen">{sidebar}</div>
       </aside>

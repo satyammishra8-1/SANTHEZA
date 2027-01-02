@@ -37,7 +37,7 @@ import {
 export function ProductDetailPage() {
   const {id} = useParams<{id: string}>();
   const navigate = useNavigate();
-  const {user, isAuthenticated} = useAuth();
+  const {user, isAuthenticated, isAdmin, isSuspended} = useAuth();
   const {categories, isWishlisted, toggleWishlist, refreshAll, showToast} =
     useMarketplace();
 
@@ -156,6 +156,14 @@ export function ProductDetailPage() {
     }
   };
 
+  const handleOpenOffer = () => {
+    if (!isAuthenticated) {
+      navigate('/login', {state: {from: `/product/${product.id}`}});
+      return;
+    }
+    setOfferOpen(true);
+  };
+
   const handleMakeOffer = async (e: FormEvent) => {
     e.preventDefault();
     if (!isAuthenticated) {
@@ -201,7 +209,7 @@ export function ProductDetailPage() {
 
   return (
     <>
-      <section className="bg-[#f6f8f4] pb-24 pt-8 sm:pt-12 lg:pb-20">
+      <section className="bg-[#f6f5f1] pb-24 pt-8 sm:pt-12 lg:pb-20">
         <Container>
           <nav
             aria-label="Breadcrumb"
@@ -231,8 +239,8 @@ export function ProductDetailPage() {
             </span>
           </nav>
 
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start lg:gap-12">
-            <div className="lg:col-span-7">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-12">
+            <div>
               <div className="overflow-hidden rounded-2xl border border-[#ded9ce] bg-[#eef3ec]">
                 <div className="aspect-[4/3] w-full">
                   {currentImg ? (
@@ -282,7 +290,7 @@ export function ProductDetailPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5">
+            <div>
               <div className="space-y-5 lg:sticky lg:top-24">
                 <div className="rounded-2xl border border-[#ded9ce] bg-white p-6 sm:p-7">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5d6662]">
@@ -380,7 +388,7 @@ export function ProductDetailPage() {
                       <>
                         <Button
                           size="lg"
-                          className="w-full"
+                          className="hidden w-full lg:flex"
                           onClick={() => void handleMessageSeller()}
                           disabled={!isAvailable}
                         >
@@ -391,16 +399,8 @@ export function ProductDetailPage() {
                         <Button
                           variant="secondary"
                           size="md"
-                          className="w-full"
-                          onClick={() => {
-                            if (!isAuthenticated) {
-                              navigate('/login', {
-                                state: {from: `/product/${product.id}`},
-                              });
-                              return;
-                            }
-                            setOfferOpen(true);
-                          }}
+                          className="hidden w-full lg:flex"
+                          onClick={handleOpenOffer}
                           disabled={!isAvailable}
                         >
                           <Handshake className="h-4 w-4" />
@@ -557,7 +557,7 @@ export function ProductDetailPage() {
                   View all
                 </Link>
               </div>
-              <div className="mt-8 grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
                 {related.map((item) => (
                   <ProductCard key={item.id} product={item} />
                 ))}
@@ -566,6 +566,38 @@ export function ProductDetailPage() {
           )}
         </Container>
       </section>
+
+      {!isOwner && (
+        <div
+          className={`fixed inset-x-0 z-30 border-t border-[#111111]/5 bg-white/95 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden ${
+            isAuthenticated && !isAdmin && !isSuspended
+              ? 'bottom-[env(safe-area-inset-bottom)]'
+              : 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))]'
+          }`}
+        >
+          <div className="mx-auto flex max-w-lg gap-3">
+            <Button
+              size="lg"
+              className="min-h-11 flex-1"
+              onClick={() => void handleMessageSeller()}
+              disabled={!isAvailable}
+            >
+              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+              <span>Chat</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              className="min-h-11 flex-1"
+              onClick={handleOpenOffer}
+              disabled={!isAvailable}
+            >
+              <Handshake className="h-4 w-4" aria-hidden="true" />
+              <span>Make Offer</span>
+            </Button>
+          </div>
+        </div>
+      )}
 
       <Modal
         open={offerOpen}

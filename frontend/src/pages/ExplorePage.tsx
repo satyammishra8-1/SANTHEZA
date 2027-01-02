@@ -1,5 +1,5 @@
 import {ArrowLeft, Gift, SearchX} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Link, useParams, useSearchParams} from 'react-router-dom';
 import {FilterBar} from '@/src/components/marketplace/FilterBar';
 import {MarketplaceSubnav} from '@/src/components/marketplace/MarketplaceSubnav';
@@ -29,7 +29,16 @@ export function ExplorePage() {
     : undefined;
 
   const [queryInput, setQueryInput] = useState(searchParams.get('q') ?? '');
+  const lastUrlQuery = useRef(searchParams.get('q') ?? '');
   const debouncedQuery = useDebouncedValue(queryInput, 220);
+  const urlQuery = searchParams.get('q') ?? '';
+
+  useEffect(() => {
+    if (urlQuery !== lastUrlQuery.current) {
+      lastUrlQuery.current = urlQuery;
+      setQueryInput(urlQuery);
+    }
+  }, [urlQuery]);
 
   const categorySlug =
     routeCategorySlug ?? searchParams.get('category') ?? 'all';
@@ -143,7 +152,7 @@ export function ExplorePage() {
   return (
     <>
       <MarketplaceSubnav />
-      <section className="bg-[#f6f8f4] py-10 sm:py-12">
+      <section className="bg-[#f6f5f1] py-10 sm:py-12">
       <Container>
         <div className="mb-8 border-b border-[#ded9ce] pb-8">
           <div className="flex items-center gap-2 text-xs text-[#5d6662]">
@@ -249,7 +258,7 @@ export function ExplorePage() {
 
         <div className="mt-9">
           {loading ? (
-            <div className="grid grid-cols-1 gap-x-7 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div
                   key={n}
@@ -259,7 +268,7 @@ export function ExplorePage() {
             </div>
           ) : products.length > 0 ? (
             <>
-              <div className="grid grid-cols-1 gap-x-7 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
                 {products.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
