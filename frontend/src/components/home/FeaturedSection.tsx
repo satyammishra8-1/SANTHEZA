@@ -22,7 +22,7 @@ export function FeaturedSection() {
   }, [catalogVersion]);
 
   return (
-    <section className="bg-[#f6f8f4] py-20 text-[#0d1712] sm:py-24">
+    <section className="bg-[#f6f5f1] py-20 text-[#111111] sm:py-24">
       <Container>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -48,7 +48,7 @@ export function FeaturedSection() {
         </div>
 
         {loading ? (
-          <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
+          <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
@@ -73,7 +73,7 @@ export function FeaturedSection() {
             </Link>
           </div>
         ) : (
-          <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
+          <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {trending.map((product, index) => (
               <motion.div
                 key={product.id}
@@ -82,7 +82,7 @@ export function FeaturedSection() {
                 viewport={{once: true, amount: 0.15}}
                 transition={{
                   duration: 0.45,
-                  delay: (index % 3) * 0.06,
+                  delay: (index % 4) * 0.06,
                   ease: [0.16, 1, 0.3, 1],
                 }}
               >

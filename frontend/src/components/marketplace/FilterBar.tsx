@@ -177,7 +177,7 @@ export function FilterBar({
           <div
             role="tablist"
             aria-label="Filter by category"
-            className="flex items-center gap-1.5 overflow-x-auto pb-1"
+            className="no-scrollbar hidden items-center gap-1.5 overflow-x-auto pb-1 md:flex"
           >
             <button
               type="button"
@@ -245,11 +245,11 @@ export function FilterBar({
               variant={activeFilterCount > 0 ? 'secondary' : 'outline'}
               size="sm"
               onClick={() => setFiltersOpen(true)}
-              className="h-10 flex-1 sm:flex-initial"
+              className="h-11 flex-1 sm:flex-initial"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
-                Refine{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
               </span>
             </Button>
 
@@ -260,7 +260,7 @@ export function FilterBar({
               id="sort-select"
               value={sort}
               onChange={(event) => onSortChange(event.target.value as SortOption)}
-              className="h-10 flex-1 rounded-md border border-[#d6d1c5] bg-white px-3 text-xs font-medium text-[#101614] focus:border-[#14533c] focus:outline-none focus:ring-2 focus:ring-[#14533c]/20 sm:flex-initial"
+              className="hidden h-10 flex-1 rounded-md border border-[#d6d1c5] bg-white px-3 text-xs font-medium text-[#101614] focus:border-[#14533c] focus:outline-none focus:ring-2 focus:ring-[#14533c]/20 md:block md:flex-initial"
             >
               <option value="newest">Newest first</option>
               <option value="price_asc">Price: Low to high</option>
@@ -270,7 +270,7 @@ export function FilterBar({
         </div>
 
         {/* Quick Department & Semester Discovery Row */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hidden flex-wrap items-center gap-2 md:flex">
           <select
             aria-label="Filter by department"
             value={department}
@@ -345,30 +345,136 @@ export function FilterBar({
         </div>
       </div>
 
-      <Modal
-        open={filtersOpen}
-        onClose={() => setFiltersOpen(false)}
-        title="Refine discovery"
-        description="Narrow active campus listings by condition, INR budget, and recency."
-      >
-        {filterFormBody}
-        <div className="mt-6 flex items-center justify-between border-t border-[#ded9ce] pt-4">
-          {activeFilterCount > 0 ? (
-            <button
-              type="button"
-              onClick={onResetFilters}
-              className="text-sm font-medium text-[#515b57] underline underline-offset-4 hover:text-[#0e1a16] cursor-pointer"
-            >
-              Clear all
-            </button>
-          ) : (
-            <span />
-          )}
-          <Button onClick={() => setFiltersOpen(false)}>
-            Show {resultCount} {resultCount === 1 ? 'listing' : 'listings'}
-          </Button>
+      {filtersOpen && (
+        <div
+          className="fixed inset-0 z-50 md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Marketplace filters"
+        >
+          <button
+            type="button"
+            aria-label="Close filters"
+            onClick={() => setFiltersOpen(false)}
+            className="absolute inset-0 h-full w-full bg-[#111111]/40"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl">
+            <div className="shrink-0 border-b border-[#ecebe6] px-5 pb-4 pt-3">
+              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#d6d5cf]" />
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-[#111111]">
+                    Filters
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#68686e]">
+                    Narrow your campus marketplace results.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close filters"
+                  onClick={() => setFiltersOpen(false)}
+                  className="flex h-11 w-11 items-center justify-center rounded-full text-[#68686e] hover:bg-[#f6f5f1]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+            <div className="overflow-y-auto px-5 py-5">
+              <div className="mb-5 grid grid-cols-2 gap-3">
+                <select
+                  aria-label="Filter by department"
+                  value={department}
+                  onChange={(event) =>
+                    onDepartmentChange(event.target.value as Department | 'All')
+                  }
+                  className="h-11 min-w-0 rounded-xl border border-[#ecebe6] bg-[#f6f5f1] px-3 text-xs font-medium text-[#111111]"
+                >
+                  <option value="All">All Departments</option>
+                  {GCEM_DEPARTMENTS.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept === 'Other' ? 'Other Departments' : dept}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by semester"
+                  value={semester === 'All' ? 'All' : String(semester)}
+                  onChange={(event) =>
+                    onSemesterChange(
+                      event.target.value === 'All'
+                        ? 'All'
+                        : (Number(event.target.value) as Semester)
+                    )
+                  }
+                  className="h-11 min-w-0 rounded-xl border border-[#ecebe6] bg-[#f6f5f1] px-3 text-xs font-medium text-[#111111]"
+                >
+                  <option value="All">All Semesters</option>
+                  {SEMESTERS.map((sem) => (
+                    <option key={sem} value={sem}>
+                      {formatSemester(sem)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Sort listings"
+                  value={sort}
+                  onChange={(event) => onSortChange(event.target.value as SortOption)}
+                  className="col-span-2 h-11 rounded-xl border border-[#ecebe6] bg-[#f6f5f1] px-3 text-sm font-medium text-[#111111]"
+                >
+                  <option value="newest">Newest first</option>
+                  <option value="price_asc">Price: Low to high</option>
+                  <option value="price_desc">Price: High to low</option>
+                </select>
+              </div>
+              {filterFormBody}
+            </div>
+            <div className="flex shrink-0 items-center justify-between gap-4 border-t border-[#ecebe6] px-5 py-4">
+              {activeFilterCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={onResetFilters}
+                  className="min-h-11 text-sm font-medium text-[#68686e] underline underline-offset-4"
+                >
+                  Clear all
+                </button>
+              ) : (
+                <span />
+              )}
+              <Button onClick={() => setFiltersOpen(false)}>
+                Show {resultCount} {resultCount === 1 ? 'listing' : 'listings'}
+              </Button>
+            </div>
+          </div>
         </div>
-      </Modal>
+      )}
+
+      <div className="hidden md:block">
+        <Modal
+          open={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          title="Refine discovery"
+          description="Narrow active campus listings by condition, INR budget, and recency."
+        >
+          {filterFormBody}
+          <div className="mt-6 flex items-center justify-between border-t border-[#ded9ce] pt-4">
+            {activeFilterCount > 0 ? (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="text-sm font-medium text-[#515b57] underline underline-offset-4 hover:text-[#0e1a16] cursor-pointer"
+              >
+                Clear all
+              </button>
+            ) : (
+              <span />
+            )}
+            <Button onClick={() => setFiltersOpen(false)}>
+              Show {resultCount} {resultCount === 1 ? 'listing' : 'listings'}
+            </Button>
+          </div>
+        </Modal>
+      </div>
     </>
   );
 }

@@ -7,10 +7,11 @@ import {
   LogOut,
   Menu,
   Plus,
+  Search,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {Container} from '@/src/components/ui/Container';
 import {BRAND_INFO} from '@/src/config/constants';
@@ -37,6 +38,7 @@ export function Header() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<ApiNotification[]>([]);
   const [scrolled, setScrolled] = useState(false);
+  const [mobileQuery, setMobileQuery] = useState('');
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const notifRef = useRef<HTMLDivElement | null>(null);
 
@@ -99,6 +101,43 @@ export function Header() {
   const requestsActive = pathname === '/requests';
   const categoryActive = pathname.startsWith('/category/');
   const wishlistActive = pathname === '/wishlist';
+  const mobileCategoryChips = [
+    {
+      label: 'Books',
+      fallbackSlug: 'books-study',
+      match: (slug: string, name: string) =>
+        slug.includes('books') || name.includes('textbook'),
+    },
+    {
+      label: 'Cycles',
+      fallbackSlug: 'cycles-accessories',
+      match: (slug: string) => slug.includes('cycles'),
+    },
+    {
+      label: 'Electronics',
+      fallbackSlug: 'electronics-accessories',
+      match: (slug: string, name: string) =>
+        slug.includes('electronics') || name.includes('electronics'),
+    },
+    {
+      label: 'Hostel',
+      fallbackSlug: 'hostel-furniture',
+      match: (slug: string, name: string) =>
+        slug.includes('hostel') || name.includes('hostel'),
+    },
+    {
+      label: 'Lab Kits',
+      fallbackSlug: 'lab-manuals',
+      match: (slug: string, name: string) =>
+        slug.includes('lab') || name.includes('lab'),
+    },
+  ];
+
+  const handleMobileSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = mobileQuery.trim();
+    navigate(query ? `/explore?q=${encodeURIComponent(query)}` : '/explore');
+  };
 
   const handleMarkAllRead = async () => {
     if (!user) return;
@@ -130,13 +169,87 @@ export function Header() {
 
   return (
     <header
-      className={`sticky top-0 z-40 transition-colors duration-200 ${
+      className={`sticky top-0 z-40 border-b border-[#111111]/5 bg-white transition-colors duration-200 md:bg-[#07110d] ${
         scrolled
-          ? 'border-b border-white/10 bg-[#07110d]'
-          : 'border-b border-white/[0.06] bg-[#07110d]'
+          ? 'shadow-sm md:border-white/10'
+          : 'md:border-white/[0.06]'
       }`}
     >
-      <Container className="flex h-[72px] items-center justify-between gap-6">
+      <div className="md:hidden">
+        <Container className="flex h-14 items-center gap-3">
+          <Link
+            to="/"
+            className="shrink-0 font-display-sans text-lg font-extrabold tracking-[-0.04em] text-[#0c3b2e]"
+          >
+            {BRAND_INFO.name}<span className="text-[#0c3b2e]">.</span>
+          </Link>
+          <form
+            onSubmit={handleMobileSearch}
+            role="search"
+            className="relative min-w-0 flex-1"
+          >
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#68686e]"
+            />
+            <input
+              type="search"
+              value={mobileQuery}
+              onChange={(event) => setMobileQuery(event.target.value)}
+              placeholder="Search campus finds"
+              aria-label="Search marketplace"
+              className="h-10 w-full rounded-full bg-[#f6f5f1] pl-9 pr-3 text-sm text-[#111111] outline-none placeholder:text-[#68686e] focus:ring-2 focus:ring-[#0c3b2e]/20"
+            />
+          </form>
+          <Link
+            to={user ? (isAdmin ? '/admin' : '/dashboard/notifications') : '/login'}
+            aria-label="Notifications"
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#111111] hover:bg-[#f6f5f1]"
+          >
+            <Bell className="h-5 w-5" aria-hidden="true" />
+            {user && !isAdmin && unreadNotificationsCount > 0 && (
+              <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[#0c3b2e] ring-2 ring-white" />
+            )}
+          </Link>
+        </Container>
+
+        <nav
+          aria-label="Browse categories"
+          className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3"
+        >
+          <Link
+            to="/explore"
+            className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold ${
+              pathname === '/explore' && !categoryActive
+                ? 'bg-[#0c3b2e] text-white'
+                : 'bg-[#f6f5f1] text-[#111111]'
+            }`}
+          >
+            All
+          </Link>
+          {mobileCategoryChips.map(({label, fallbackSlug, match}) => {
+            const category = categories.find((item) =>
+              match(item.slug.toLowerCase(), item.shortName.toLowerCase())
+            );
+            const slug = category?.slug ?? fallbackSlug;
+            return (
+              <Link
+                key={label}
+                to={`/category/${slug}`}
+                className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold ${
+                  pathname === `/category/${slug}`
+                    ? 'bg-[#0c3b2e] text-white'
+                    : 'bg-[#f6f5f1] text-[#111111]'
+                }`}
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      <Container className="hidden h-[72px] items-center justify-between gap-6 md:flex">
         <Link
           to="/"
           className="font-display-sans text-[22px] font-bold tracking-[-0.03em] text-white whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a3e635] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07110d]"

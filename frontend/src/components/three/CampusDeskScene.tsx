@@ -262,7 +262,7 @@ export function CampusDeskScene() {
 
   if (webglUnavailable) {
     return (
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-white/10 bg-[#0b1c15]">
+      <div className="relative h-[280px] w-full overflow-hidden rounded-2xl border border-white/10 bg-[#0b1c15] sm:h-[380px] lg:h-[500px]">
         <img
           src={HERO_CAMPUS_IMAGE}
           alt="Campus engineering student essentials including laptop, textbooks, calculator, and lamp"
@@ -276,7 +276,7 @@ export function CampusDeskScene() {
   return (
     <div
       ref={mountRef}
-      className="relative h-full w-full min-h-[380px] touch-none select-none sm:min-h-[460px] lg:min-h-[540px]"
+      className="relative h-[280px] w-full touch-none select-none sm:h-[380px] lg:h-[500px]"
       aria-label="Interactive 3D circular platform showcasing a laptop, engineering books, headphones, gaming controller, and desk lamp"
       role="img"
     />

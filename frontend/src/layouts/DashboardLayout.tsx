@@ -186,7 +186,7 @@ export function DashboardLayout() {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f4f7f2]">
+    <div className="flex min-h-screen bg-[#f6f5f1]">
       <aside className="hidden w-64 shrink-0 lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>

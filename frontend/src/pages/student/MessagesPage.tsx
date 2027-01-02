@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {Link, useNavigate, useParams} from 'react-router-dom';
 import {
+  ArrowLeft,
   Ban,
   CheckCheck,
   Flag,
@@ -262,9 +263,10 @@ export function MessagesPage() {
                   <div className="flex items-center gap-2">
                     <Link
                       to="/dashboard/messages"
-                      className="text-xs font-semibold text-[#1b4d37] lg:hidden"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-lg pr-2 text-xs font-semibold text-[#0c3b2e] lg:hidden"
                     >
-                      ← Back
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      Back
                     </Link>
                     <Link
                       to={activeConv.peer ? `/seller/${activeConv.peer.id}` : '#'}
